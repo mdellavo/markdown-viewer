@@ -681,22 +681,33 @@ mod tests {
         let dir = tempfile::tempdir().unwrap();
         let root = dir.path().canonicalize().unwrap();
         let doc = root.join("doc.md");
-        std::fs::write(&doc, "# One\n").unwrap();
+        // Saved as editors do (a new file renamed over the old), so the file
+        // watcher, which also refreshes, never sees it half written; the
+        // new file is made elsewhere so this folder's listing doesn't change.
+        let scratch = tempfile::tempdir_in(root.parent().unwrap()).unwrap();
+        let save = |text: &str| {
+            let tmp = scratch.path().join("doc.md");
+            std::fs::write(&tmp, text).unwrap();
+            std::fs::rename(&tmp, &doc).unwrap();
+        };
+        save("# One\n");
         let docs = Docs::new(root.clone(), Arc::new(Renderer::new())).unwrap();
         let rx = docs.subscribe(&doc).unwrap();
         assert_eq!(docs.render_count(), 1);
         // A save without edits (or a touch): nothing to redo.
-        std::fs::write(&doc, "# One\n").unwrap();
+        save("# One\n");
         docs.refresh(vec![doc.clone()]);
         assert_eq!(docs.render_count(), 1);
-        std::fs::write(&doc, "# Two\n").unwrap();
+        save("# Two\n");
         docs.refresh(vec![doc.clone()]);
         assert_eq!(docs.render_count(), 2);
         assert!(rx.borrow().html.contains("Two"));
         // New settings change every page.
         docs.set_renderer(Arc::new(Renderer::new()));
         assert_eq!(docs.render_count(), 3);
-        // Folder listings depend on more than one file: always redone.
+        // Folder listings depend on more than one file: always redone. (Let
+        // the watcher's events for the saves above go by first.)
+        tokio::time::sleep(std::time::Duration::from_millis(300)).await;
         let _listing = docs.subscribe(&root).unwrap();
         docs.refresh(vec![root.clone()]);
         assert_eq!(docs.render_count(), 5);
