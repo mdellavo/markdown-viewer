@@ -2560,9 +2560,12 @@ fn behaves_like_a_unix_tool() {
         .unwrap();
     let stdout = String::from_utf8_lossy(&out.stdout);
     assert_eq!(out.status.code(), Some(1), "{stdout}");
+    let sep = std::path::MAIN_SEPARATOR;
     assert_eq!(
         stdout,
-        "docs/bad.md:3: #zz (no heading or anchor #zz)\ndocs/bad.md:3: nope.md (file not found)\n"
+        format!(
+            "docs{sep}bad.md:3: #zz (no heading or anchor #zz)\ndocs{sep}bad.md:3: nope.md (file not found)\n"
+        )
     );
     assert!(String::from_utf8_lossy(&out.stderr).contains("Checked 3 links in 2 files: 2 broken."));
     let clean = mdv()
@@ -2606,22 +2609,26 @@ fn behaves_like_a_unix_tool() {
         "(standard input):3: #zz (no heading or anchor #zz)\n(standard input):3: nope.md (file not found)\n"
     );
 
-    // Piped in with no FILE, it's the document.
-    let mut child = mdv()
-        .current_dir(root)
-        .args(["-o", "-"])
-        .stdin(Stdio::piped())
-        .stdout(Stdio::piped())
-        .spawn()
-        .unwrap();
-    child
-        .stdin
-        .take()
-        .unwrap()
-        .write_all(b"# Piped in\n")
-        .unwrap();
-    let out = child.wait_with_output().unwrap();
-    assert!(String::from_utf8_lossy(&out.stdout).contains(">Piped in<"));
+    // Piped in with no FILE, it's the document (macOS and Linux; Windows
+    // can't tell a pipe from nothing, so there it's named "-").
+    #[cfg(unix)]
+    {
+        let mut child = mdv()
+            .current_dir(root)
+            .args(["-o", "-"])
+            .stdin(Stdio::piped())
+            .stdout(Stdio::piped())
+            .spawn()
+            .unwrap();
+        child
+            .stdin
+            .take()
+            .unwrap()
+            .write_all(b"# Piped in\n")
+            .unwrap();
+        let out = child.wait_with_output().unwrap();
+        assert!(String::from_utf8_lossy(&out.stdout).contains(">Piped in<"));
+    }
 
     // A reader that stops early (`| head`) ends it quietly.
     let mut child = mdv()

@@ -870,7 +870,12 @@ fn check(
             for f in files {
                 inputs.push(Input {
                     path: target.join(&f),
-                    shown: prefix.join(&f).display().to_string(),
+                    // In the platform's own form (`docs\guide\a.md` on
+                    // Windows), as typed paths are.
+                    shown: prefix
+                        .join(f.replace('/', std::path::MAIN_SEPARATOR_STR))
+                        .display()
+                        .to_string(),
                     text: None,
                     root: target.clone(),
                 });
