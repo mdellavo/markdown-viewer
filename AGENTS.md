@@ -41,7 +41,11 @@ small viewer UI: toolbar, contents/files sidebar, keyboard shortcuts.
   Markdown files for the sidebar.
 - `src/pdf.rs`: `--pdf` via a headless Chromium-based browser with a
   throwaway profile.
-- `src/frontmatter.rs`: YAML front matter as a GitHub-style table.
+- `src/frontmatter.rs`: YAML front matter as a GitHub-style table, and
+  `title:` (`file_title`, cached by modification time) for
+  `server::page_title`, the file list's `titles`, search hits, Recent and
+  folder listings. Keep `server::file_title` (the file name) for anything
+  that identifies a viewer, so a title edit doesn't change it.
 - `src/codeblocks.rs`: code block extras from the info string (`title`,
   `{ranges}`, `showLineNumbers`); splits highlighted code into
   `.mdv-line` spans, closing and reopening spans across line breaks.
@@ -261,12 +265,24 @@ small viewer UI: toolbar, contents/files sidebar, keyboard shortcuts.
     `detail.changed`, the first changed block. `ui.js` rebuilds the contents
     and word count, refreshes git marks, and scrolls to the change.
   - `mdv:goto`: `live.js` received a `--goto` for this page.
-- Live updates are block patches: `live.js` keeps the server's raw blocks
-  (keys without `data-sourcepos`), matches them from both ends, enhances and
-  replaces only the changed range, and re-syncs positions below it. This
-  needs page blocks to map 1:1 to the server's top-level elements, so
-  enhancers must replace a top-level element with exactly one element.
-- Speed: init scripts start after the first paint (`afterPaint`), draw
+- Live updates are block patches, computed on the server
+  (`src/livepatch.rs`): each rendered version (`Rendered`) has a
+  fingerprint `id` and a `Patch` from the version before (blocks matched
+  from both ends; the blocks after the change may all have moved by the
+  same number of lines, `shift`). Pages carry the version they show
+  (`data-version` on live.js) and send it when connecting (`?have=`, or
+  `Last-Event-ID` on reconnect): the server sends nothing if it's current,
+  a `patch` event if the page has the version the patch starts from, else
+  the whole page (`update`). live.js applies patches in order; one that
+  doesn't fit (other version, block count differs) makes it reconnect
+  without a version and take the whole page. This needs page blocks to map
+  1:1 to the server's top-level elements, so enhancers must replace a
+  top-level element with exactly one element.
+- Speed: render.rs parses with comrak, highlights the uncached code blocks
+  on several threads into `RenderCache` (`CachedHighlighter::prepare`),
+  then writes the HTML, which finds them done. ui.js builds the word count,
+  contents and copy buttons just after the first paint. Init scripts
+  start after the first paint (`afterPaint`), draw
   remembered and on-screen blocks first, and keep drawings in
   `localStorage` (`mdv-draw:` keys, by content, version and theme).
   render.rs caches highlighted code and drawings by content
@@ -285,8 +301,11 @@ small viewer UI: toolbar, contents/files sidebar, keyboard shortcuts.
   the page's load event. `embeds::sizes` gives local images their
   `width`/`height` from the file header, and on served pages (`sourcepos`)
   `loading="lazy"` (not in exports or PDFs, which print every image).
-  ui.js marks pages of 150+ blocks `data-mdv-long`, and ui.css gives their blocks (not headings, whose link
-  icons would be clipped) `content-visibility: auto`. docs.rs debounces
+  ui.js marks pages of 150+ blocks `data-mdv-long`, and ui.css gives
+  their blocks (not paragraphs, which cost more than they save in their
+  thousands, nor headings, whose link icons would be clipped)
+  `content-visibility: auto`; measure big prose and code pages in Chrome
+  before widening it. docs.rs debounces
   file events by only 20 ms.
 - `window.mdvInitial`: promises for the page's own first render;
   `live.js` waits for them before comparing, and never jumps on the first
@@ -340,6 +359,23 @@ small viewer UI: toolbar, contents/files sidebar, keyboard shortcuts.
   `cargo clippy --target x86_64-pc-windows-msvc --all-targets -- -D warnings`;
   behaviour is only tested in CI. Test helpers `fake_editor` and `file_url`
   (tests/common) keep tests cross-platform.
+
+## Command-line conventions
+
+- Exit status: 0 success, `EXIT_PROBLEMS` (1) when `--lint` or
+  `--check-links` found something, `EXIT_ERROR` (2) for errors. A broken
+  pipe on stdout exits quietly (141 on Unix); keep errors that wrap an
+  `io::Error` with `?`/`context` so `is_broken_pipe` can find it.
+- stdout is for results (pages, reports, addresses); messages and
+  summaries go to stderr.
+- Reports print paths as given on the command line (`check` in main.rs),
+  never relative to the file's own folder.
+- Piped standard input with no FILE is the document (`stdin_has_data`:
+  a FIFO or a non-empty file; never a terminal or `/dev/null`). The
+  `mdv()` test helper gives the binary `/dev/null` so tests don't depend
+  on how cargo was started; pipe it in explicitly to test reading it.
+- `stop_requested` (Ctrl-C, or SIGTERM on Unix) shuts the server down in
+  order: pages are told, then registrations are dropped.
 
 ## Commands
 

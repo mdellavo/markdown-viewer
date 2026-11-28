@@ -187,6 +187,10 @@ fn example_renders_every_feature() {
     let count = |needle: &str| body.matches(needle).count();
 
     assert!(
+        html.contains("<title>markdown-viewer feature tour</title>"),
+        "the front matter title names the page"
+    );
+    assert!(
         body.contains("class=\"mdv-front-matter\""),
         "front matter table"
     );
@@ -1013,9 +1017,11 @@ fn check_links_reports_broken_ones() {
         text.contains("b.md:5: a.md#nope (no heading or anchor #nope)"),
         "{text}"
     );
+    // The summary goes to stderr, leaving stdout to the problems.
+    let summary = String::from_utf8_lossy(&out.stderr);
     assert!(
-        text.contains("Checked 5 links in 2 files: 2 broken. 1 web links not checked"),
-        "{text}"
+        summary.contains("Checked 5 links in 2 files: 2 broken. 1 web links not checked"),
+        "{summary}"
     );
 
     let ok = mdv()
@@ -1491,7 +1497,10 @@ fn lint_reports_problems() {
         text.contains("a.md:5: image without alt text: x.png (image-alt)"),
         "{text}"
     );
-    assert!(text.contains("Linted 2 files: 2 problems."), "{text}");
+    assert!(
+        String::from_utf8_lossy(&out.stderr).contains("Linted 2 files: 2 problems."),
+        "{text}"
+    );
 
     // Rules can be turned off; unknown ones are an error.
     let config = test_dir().join("config.toml");
@@ -2457,4 +2466,327 @@ fn reopening_just_after_closing_keeps_the_viewer() {
     std::thread::sleep(Duration::from_secs(6));
     let page = http_get(&addr, "/", &addr);
     assert!(page.starts_with("HTTP/1.1 200"), "{page}");
+}
+
+#[test]
+fn front_matter_titles_name_pages_and_files() {
+    let dir = tempfile::tempdir().unwrap();
+    let root = dir.path();
+    std::fs::write(
+        root.join("2026-q4.md"),
+        "---\ntitle: Quarterly <Plan>\n---\n# Plan\n\nShip the widget.\n",
+    )
+    .unwrap();
+    std::fs::write(root.join("plain.md"), "# Plain\n\nThe widget.\n").unwrap();
+    let server = start({
+        let mut c = mdv();
+        c.arg("--watch").arg(root);
+        c
+    });
+    let a = &server.addr;
+    let body = |path: &str| http_get(a, path, a);
+    assert!(body("/2026-q4.md").contains("<title>Quarterly &lt;Plan&gt;</title>"));
+    assert!(body("/plain.md").contains("<title>plain.md</title>"));
+    let json = |path: &str| -> serde_json::Value {
+        let text = body(path);
+        serde_json::from_str(text.split("\r\n\r\n").nth(1).unwrap()).unwrap()
+    };
+    let files = json("/__mdv/files");
+    assert_eq!(
+        files["titles"],
+        serde_json::json!({ "2026-q4.md": "Quarterly <Plan>" })
+    );
+    let hits = json("/__mdv/search?q=widget");
+    let titled: Vec<_> = hits["hits"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .map(|h| (h["file"].as_str().unwrap(), h["title"].as_str()))
+        .collect();
+    assert!(
+        titled.contains(&("2026-q4.md", Some("Quarterly <Plan>"))),
+        "{titled:?}"
+    );
+    assert!(titled.contains(&("plain.md", None)), "{titled:?}");
+
+    // Standalone pages and static sites too.
+    let out = root.join("site");
+    let status = mdv()
+        .arg(root.join("2026-q4.md"))
+        .arg("-o")
+        .arg(root.join("one.html"))
+        .status()
+        .unwrap();
+    assert!(status.success());
+    assert!(
+        std::fs::read_to_string(root.join("one.html"))
+            .unwrap()
+            .contains("<title>Quarterly &lt;Plan&gt;</title>")
+    );
+    std::fs::remove_file(root.join("one.html")).unwrap();
+    let status = mdv().arg(root).arg("-o").arg(&out).status().unwrap();
+    assert!(status.success());
+    let files_js = std::fs::read_to_string(out.join("_mdv/files.js")).unwrap();
+    assert!(
+        files_js.contains(r#"window.mdvSiteTitles = {"2026-q4.md":"Quarterly <Plan>"}"#),
+        "{files_js}"
+    );
+    // The folder listing names it by its title.
+    let listing = std::fs::read_to_string(out.join("index.html")).unwrap();
+    assert!(
+        listing.contains("Quarterly &lt;Plan&gt;</a> <small>2026-q4.md</small>"),
+        "{listing}"
+    );
+}
+
+/// Well-behaved in pipelines and scripts: quiet on a closed pipe, problems
+/// and errors told apart by exit status, paths as given, standard input.
+#[test]
+fn behaves_like_a_unix_tool() {
+    use std::process::Stdio;
+    let dir = tempfile::tempdir().unwrap();
+    let root = dir.path();
+    std::fs::create_dir(root.join("docs")).unwrap();
+    let bad = "# A\n\n[gone](nope.md) [here](#a) [nowhere](#zz)\n";
+    std::fs::write(root.join("docs/bad.md"), bad).unwrap();
+    std::fs::write(root.join("ok.md"), "# OK\n").unwrap();
+
+    // Several files and folders; problems on stdout as `path:line:` with
+    // the paths as typed, the summary on stderr, status 1.
+    let out = mdv()
+        .current_dir(root)
+        .args(["--check-links", "docs", "ok.md"])
+        .output()
+        .unwrap();
+    let stdout = String::from_utf8_lossy(&out.stdout);
+    assert_eq!(out.status.code(), Some(1), "{stdout}");
+    assert_eq!(
+        stdout,
+        "docs/bad.md:3: #zz (no heading or anchor #zz)\ndocs/bad.md:3: nope.md (file not found)\n"
+    );
+    assert!(String::from_utf8_lossy(&out.stderr).contains("Checked 3 links in 2 files: 2 broken."));
+    let clean = mdv()
+        .current_dir(root)
+        .args(["--check-links", "ok.md"])
+        .output()
+        .unwrap();
+    assert_eq!(clean.status.code(), Some(0));
+
+    // Errors are status 2, problems found 1.
+    let missing = mdv()
+        .current_dir(root)
+        .args(["--lint", "missing.md"])
+        .output()
+        .unwrap();
+    assert_eq!(missing.status.code(), Some(2));
+    let two = mdv()
+        .current_dir(root)
+        .args(["a.md", "b.md"])
+        .output()
+        .unwrap();
+    assert_eq!(two.status.code(), Some(2), "only checks take several files");
+
+    // "-" reads standard input, for checks too.
+    let mut child = mdv()
+        .current_dir(root)
+        .args(["--check-links", "-"])
+        .stdin(Stdio::piped())
+        .stdout(Stdio::piped())
+        .spawn()
+        .unwrap();
+    child
+        .stdin
+        .take()
+        .unwrap()
+        .write_all(bad.as_bytes())
+        .unwrap();
+    let out = child.wait_with_output().unwrap();
+    assert_eq!(
+        String::from_utf8_lossy(&out.stdout),
+        "(standard input):3: #zz (no heading or anchor #zz)\n(standard input):3: nope.md (file not found)\n"
+    );
+
+    // Piped in with no FILE, it's the document.
+    let mut child = mdv()
+        .current_dir(root)
+        .args(["-o", "-"])
+        .stdin(Stdio::piped())
+        .stdout(Stdio::piped())
+        .spawn()
+        .unwrap();
+    child
+        .stdin
+        .take()
+        .unwrap()
+        .write_all(b"# Piped in\n")
+        .unwrap();
+    let out = child.wait_with_output().unwrap();
+    assert!(String::from_utf8_lossy(&out.stdout).contains(">Piped in<"));
+
+    // A reader that stops early (`| head`) ends it quietly.
+    let mut child = mdv()
+        .args(["examples/example.md", "-o", "-"])
+        .stdout(Stdio::piped())
+        .stderr(Stdio::piped())
+        .spawn()
+        .unwrap();
+    let mut first = [0u8; 16];
+    child
+        .stdout
+        .as_mut()
+        .unwrap()
+        .read_exact(&mut first)
+        .unwrap();
+    drop(child.stdout.take());
+    let out = child.wait_with_output().unwrap();
+    assert_eq!(
+        String::from_utf8_lossy(&out.stderr),
+        "",
+        "no broken pipe message"
+    );
+    #[cfg(unix)]
+    assert_eq!(out.status.code(), Some(141));
+}
+
+/// `kill` stops a viewer the same orderly way as Ctrl-C: pages hear that
+/// it's closing, and it leaves no registration behind.
+#[cfg(unix)]
+#[test]
+fn terminating_closes_pages_and_exits_cleanly() {
+    let dir = tempfile::tempdir().unwrap();
+    let md = dir.path().join("doc.md");
+    std::fs::write(&md, "# Hi\n").unwrap();
+    let mut child = mdv()
+        .args(["--watch", "--no-open"])
+        .arg(&md)
+        .stdout(Stdio::piped())
+        .spawn()
+        .unwrap();
+    let mut stdout = BufReader::new(child.stdout.take().unwrap());
+    let mut first = String::new();
+    stdout.read_line(&mut first).unwrap();
+    let addr = first
+        .split(" at http://")
+        .nth(1)
+        .unwrap()
+        .trim()
+        .trim_end_matches('/')
+        .to_string();
+    let mut sse = TcpStream::connect(&addr).unwrap();
+    sse.set_read_timeout(Some(Duration::from_secs(10))).unwrap();
+    write!(sse, "GET /__mdv/events HTTP/1.1\r\nHost: {addr}\r\n\r\n").unwrap();
+    let mut reader = BufReader::new(sse);
+    wait_for(&mut reader, "Hi");
+    let instances = test_dir().join("instances");
+    assert!(
+        std::fs::read_dir(&instances).is_ok_and(|mut d| d.next().is_some()),
+        "registered while running"
+    );
+    assert!(
+        Command::new("kill")
+            .args(["-TERM", &child.id().to_string()])
+            .status()
+            .unwrap()
+            .success()
+    );
+    // The close event's data.
+    wait_for(&mut reader, "bye");
+    let status = child.wait().unwrap();
+    assert!(status.success(), "{status:?}");
+    let left = std::fs::read_dir(&instances)
+        .map(|d| d.count())
+        .unwrap_or(0);
+    assert_eq!(left, 0, "registration removed");
+}
+
+/// Live updates send only what's needed: nothing when the page is current,
+/// the changed blocks after an edit, the whole page when it's out of date.
+#[test]
+fn live_updates_send_only_what_changed() {
+    let dir = tempfile::tempdir().unwrap();
+    let md = dir.path().join("doc.md");
+    let mut text = String::from("# Doc\n\n");
+    for i in 0..200 {
+        text.push_str(&format!("Paragraph {i}.\n\n"));
+    }
+    std::fs::write(&md, &text).unwrap();
+    let server = start({
+        let mut c = mdv();
+        c.arg("--watch").arg(&md);
+        c
+    });
+    let a = &server.addr;
+    let page = http_get(a, "/", a);
+    let version = page
+        .split("data-version=\"")
+        .nth(1)
+        .and_then(|s| s.split('"').next())
+        .unwrap()
+        .to_string();
+    assert!(!version.is_empty());
+
+    // Reads events (name, id, data) until `want` arrives or time runs out.
+    let listen = |have: &str| {
+        let mut sse = TcpStream::connect(a).unwrap();
+        sse.set_read_timeout(Some(Duration::from_millis(300)))
+            .unwrap();
+        write!(
+            sse,
+            "GET /__mdv/events?doc=&have={have} HTTP/1.1\r\nHost: {a}\r\n\r\n"
+        )
+        .unwrap();
+        BufReader::new(sse)
+    };
+    let next_event = |reader: &mut BufReader<TcpStream>, wait: Duration| {
+        let deadline = Instant::now() + wait;
+        let (mut name, mut data) = (String::new(), String::new());
+        let mut line = String::new();
+        while Instant::now() < deadline {
+            line.clear();
+            match reader.read_line(&mut line) {
+                Ok(0) => break,
+                Ok(_) => {}
+                Err(_) => continue,
+            }
+            let l = line.trim_end();
+            if let Some(n) = l.strip_prefix("event:") {
+                name = n.trim().to_string();
+            } else if let Some(d) = l.strip_prefix("data:") {
+                data.push_str(d.trim_start());
+            } else if l.is_empty() && !name.is_empty() {
+                return Some((name, data));
+            }
+        }
+        None
+    };
+
+    // Up to date: nothing is sent on connecting.
+    let mut current = listen(&version);
+    assert_eq!(next_event(&mut current, Duration::from_millis(1200)), None);
+    // Out of date (or saying nothing): the whole page.
+    let mut stale = listen("old");
+    let (name, data) = next_event(&mut stale, Duration::from_secs(5)).unwrap();
+    assert_eq!(name, "update");
+    assert!(data.contains("Paragraph 199."));
+
+    // An edit near the top: just that block, and how far the rest moved.
+    std::fs::write(
+        &md,
+        text.replace("Paragraph 3.\n", "Paragraph 3, longer.\n\nNew one.\n"),
+    )
+    .unwrap();
+    let (name, data) = next_event(&mut current, Duration::from_secs(10)).unwrap();
+    assert_eq!(name, "patch", "{data}");
+    let patch: serde_json::Value = serde_json::from_str(&data).unwrap();
+    assert_eq!(patch["from"], version.as_str());
+    assert_eq!(
+        (
+            patch["start"].as_u64(),
+            patch["removed"].as_u64(),
+            patch["shift"].as_i64()
+        ),
+        (Some(4), Some(1), Some(2))
+    );
+    assert!(patch["html"].as_str().unwrap().contains("New one."));
+    assert!(data.len() < 1000, "small: {} bytes", data.len());
 }

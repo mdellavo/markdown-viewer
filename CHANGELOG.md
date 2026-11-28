@@ -6,6 +6,42 @@ and this project uses [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
 
+### Added
+
+- `--lint` and `--check-links` take any number of files and folders
+  (`markdown-viewer --lint $(git ls-files '*.md')`), and `-` for standard
+  input.
+- On macOS and Linux, text piped in with no FILE is the document
+  (`cat notes.md | markdown-viewer`), as with `-`.
+- A front matter `title:` names the page: it's the window title, and it
+  replaces the file name in the Files sidebar (filtering matches it too),
+  search results, Recent, folder listings and static sites' file list.
+
+### Changed
+
+- Live updates send only what changed: the blocks an edit touched, and how
+  far the rest moved, instead of the whole page on every save (under 1 KB
+  instead of 1.5 MB for an edit in a 5,000-paragraph file, and shown about
+  40% sooner). A page that's already up to date isn't sent the page again
+  when it connects.
+- The first render of a code-heavy file is about twice as fast: code
+  blocks are highlighted on several threads at once.
+- The word count, contents list and copy buttons are built just after the
+  page first appears, not before.
+- Long pages made mostly of paragraphs load much faster again (a
+  5,000-paragraph page: 0.7 s instead of 2.8 s): paragraphs are no longer
+  skipped while off screen, which cost more than it saved. Code, tables,
+  lists and diagrams still are, and load faster than before.
+- Exit status 2 for errors (1 stays "problems found" for `--lint` and
+  `--check-links`), so scripts can tell the two apart.
+- `--lint` and `--check-links` show paths as you gave them (relative to
+  where you ran it, not to the file's folder) and print their summary to
+  stderr, leaving stdout to the problems.
+- Writing to a pipe whose reader stopped (`-o - | head`) ends quietly
+  instead of reporting "Broken pipe".
+- On Unix, the viewer stops cleanly on SIGTERM (`kill`) as on Ctrl-C:
+  pages are told, and it's taken out of the list of running viewers.
+
 ## [0.16.0] - 2026-11-28
 
 ### Added

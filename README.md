@@ -196,6 +196,9 @@ cargo install markdown-viewer-rs     # build from source (see Building)
   `<sub>`/`<sup>`.
 - YAML front matter shown as a table, as on GitHub (or hidden with
   `--front-matter hide`).
+- A front matter `title:` names the page: the window title, and the file
+  in the Files sidebar (where filtering finds it by title too), search
+  results, Recent and folder listings, in place of its file name.
 - Numbered headings (1, 1.1, 1.2, …) with `--number-headings`, in the page
   and the contents.
 - Obsidian notes, on automatically inside a vault (a `.obsidian` folder;
@@ -243,9 +246,9 @@ cargo install markdown-viewer-rs     # build from source (see Building)
   place before the page first shows, local images keep their space before
   they load (their size is read from the file: PNG, GIF, JPEG, WebP, AVIF,
   HEIC and SVG) and load only as you near them, and on long pages the
-  parts off screen aren't laid out until you scroll near them. Saves reach the
-  page in about 40 ms, and moving between pages fades instead of
-  flashing.
+  parts off screen aren't laid out until you scroll near them. Saves reach
+  the page in about 40 ms, and on long files only the changed part is
+  sent and redrawn. Moving between pages fades instead of flashing.
 - A file committed to git says at the foot of its page when it last
   changed and by whom, with an **Edit** link when its remote is on GitHub,
   GitLab, Bitbucket, Codeberg or Gitea (`last_updated = false` in the
@@ -378,10 +381,11 @@ markdown-viewer README.md -o - | less    # ...or to stdout
 markdown-viewer README.md --pdf out.pdf  # write a PDF
 markdown-viewer docs/ -o site/           # write a folder as a static site
 markdown-viewer docs/                    # browse a folder (live)
-git show HEAD~1:README.md | markdown-viewer -   # preview standard input
+git show HEAD~1:README.md | markdown-viewer     # preview standard input (or name it "-")
 markdown-viewer --clipboard --watch      # follow the clipboard as it changes
 markdown-viewer --check-links docs/      # report broken links (exit status 1)
 markdown-viewer --lint docs/             # report writing problems (exit status 1)
+markdown-viewer --lint $(git ls-files '*.md')   # checks take any number of files
 markdown-viewer data.csv                 # a CSV or TSV file as a table
 markdown-viewer https://github.com/o/r   # a repository's README, or any Markdown URL
 markdown-viewer --recent                 # files and folders you opened lately
@@ -423,6 +427,14 @@ markdown-viewer --version                # version, commit and build details
 | `--uninstall-finder` | macOS: remove the Finder integration |
 | `--install-desktop` | Linux: add the desktop integration for your user |
 | `--uninstall-desktop` | Linux: remove the desktop integration |
+
+Exit status: 0 on success, 1 when `--lint` or `--check-links` found
+problems, and 2 for errors (a file that can't be read, bad options). Errors
+go to stderr. When the reader of `-o -` stops early (`| head`), it stops
+quietly, as other tools do. On macOS and Linux, piped input with no FILE
+is the document, as with `-` (a terminal or `/dev/null` isn't); on
+Windows, name it `-`. The viewer stops cleanly on
+Ctrl-C or `kill` (SIGTERM), closing or marking its pages first.
 
 Every page you open is served by a viewer, so live reload, settings and
 everything marked "when serving" below always work:
@@ -646,10 +658,14 @@ link). Remove it with `markdown-viewer --uninstall-desktop`.
 markdown-viewer --check-links README.md          # one file
 markdown-viewer --check-links docs/              # every Markdown file in a folder
 markdown-viewer --check-links docs/ --online     # also request web links
+markdown-viewer --check-links a.md b.md docs/    # any number of files and folders
+pandoc -t gfm notes.org | markdown-viewer --check-links -   # standard input
 ```
 
-It reports each broken link as `file:line: target (reason)` and exits with
-status 1 if there are any, so it works in CI. It checks relative files and
+It reports each broken link on stdout as `file:line: target (reason)`,
+with the path as you gave it (`docs/guide/a.md`), so editors' error lists
+and other tools can open it. A summary goes to stderr. It exits with status
+1 if there are any, so it works in CI. It checks relative files and
 images, `#anchors` (in the same file or another one), and wiki links in an
 Obsidian vault. Web links are only checked with `--online`, which uses
 `curl`.
@@ -662,8 +678,9 @@ markdown-viewer --lint docs/                     # every Markdown file in a fold
 markdown-viewer --lint --check-links docs/       # both at once
 ```
 
-Like `--check-links`, it reports `file:line: problem (rule)` and exits with
-status 1 if there are any. The rules:
+Like `--check-links`, it takes files, folders and `-` for standard input,
+reports `file:line: problem (rule)` on stdout, and exits with status 1 if
+there are any. The rules:
 
 | Rule | Checks that |
 | --- | --- |
@@ -827,18 +844,10 @@ flowchart LR
     watcher["File watcher"] --> server
 ```
 
-**Rendering.** [comrak](https://github.com/kivikakk/comrak) parses GitHub
-Flavored Markdown, and [syntect](https://github.com/trishume/syntect)
-highlights code when the page is built. A series of small passes then
-brings the HTML closer to GitHub and adds the extras: alert icons, heading
-anchors, front matter tables, code block titles and line numbers, the table
-of contents, GitHub references, and Obsidian wiki links, embeds and
-callouts. Maps, 3D models and most diagrams (Svgbob, Pikchr, WaveDrom,
-chess, QR codes, and Graphviz, PlantUML or D2 when installed) are drawn as
-SVG at this point, so they need no script. Mermaid diagrams, math, Vega-Lite
-charts, sheet music and molecules are drawn in the browser by their
-libraries.
-CSV and TSV files skip Markdown and become tables directly.
+**Rendering.** Markdown becomes an HTML fragment in Rust: comrak parses
+it, code is highlighted, most diagrams are drawn as SVG, and a series of
+small passes adds GitHub's markup and the extras. See
+[Rendering](#rendering) below.
 
 **The page.** One template produces every page. It carries all the themes
 at once (switched by an attribute on `<html>`), the print layout, any custom
@@ -889,6 +898,105 @@ live in a separate JSON state file.
 the browser (as an app window where it can), opening editors, file paths and
 detaching background processes, for macOS, Linux and Windows. The Finder
 app and the Linux desktop entry are thin launchers for the same command.
+
+### Rendering
+
+Every page, whichever way it's viewed or exported, goes through the same
+`Renderer` (`src/render.rs`). It turns Markdown into the HTML fragment that
+fills `<article class="markdown-body">`; the page template then wraps it.
+
+```mermaid
+flowchart TD
+    md["Markdown"] --> abbr["Abbreviation definitions<br/>taken out"]
+    abbr --> comrak["comrak<br/>GitHub Flavored Markdown"]
+    comrak -- "code fences" --> fences{"Info string"}
+    fences --> hl["syntect<br/>highlighted code"]
+    fences --> svg["Drawn as SVG in Rust<br/>maps · models · molecules<br/>Svgbob · Pikchr · WaveDrom · chess · QR"]
+    fences --> prog["Drawn by a local program<br/>Graphviz · PlantUML · D2"]
+    fences --> lib["Left for the browser<br/>Mermaid · Vega-Lite · ABC · SMILES"]
+    hl & svg & prog & lib --> passes["Passes over the HTML"]
+    comrak --> passes
+    passes --> fragment["HTML fragment"]
+    fragment --> template["Page template"]
+```
+
+**Parsing.** [comrak](https://github.com/kivikakk/comrak) parses GitHub
+Flavored Markdown (tables, task lists, strikethrough, autolinks, footnotes,
+alerts) plus math, definition lists, superscript and subscript. Raw HTML
+is kept, as on GitHub; the page's Content Security Policy, not the
+renderer, stops its scripts. Served pages are rendered with source positions
+(`data-sourcepos` on each block), which click-to-source, reading positions,
+`--goto` and live updates rely on. Exports leave them out.
+
+**Code fences.** comrak hands each fenced block to a handler chosen by its
+info string:
+
+- ordinary code is highlighted by [syntect](https://github.com/trishume/syntect)
+  with CSS classes rather than inline colours, so every theme can colour it;
+- maps, 3D models, molecules, calendars, Svgbob, Pikchr, WaveDrom, chess
+  and QR codes are drawn as SVG right there, so they need no script and
+  appear in exports and PDFs;
+- Graphviz, PlantUML and D2 blocks run that program when it's installed,
+  with a time limit, and the SVG it writes is cleaned before use;
+- Mermaid, Vega-Lite, ABC and SMILES blocks stay as marked-up source, for
+  the page to draw with its bundled libraries.
+
+A block that can't be drawn shows its source and the reason.
+
+**Passes.** After parsing, a chain of small passes, each a function from
+HTML to HTML, brings the markup closer to GitHub's and adds the extras, in
+this order:
+
+1. GitHub's markup: alert icons and heading anchors.
+2. Code block extras: titles, highlighted lines and line numbers (each line
+   becomes its own span).
+3. Video and audio linked like images become players; model, map,
+   molecule and calendar files linked like images are drawn; local images
+   get their size from the file.
+4. The table of contents, where `[TOC]` asks for it.
+5. Obsidian wiki links, embeds and callouts (in a vault).
+6. GitHub references (`#123`, `@user`, commits), when the repository is
+   known.
+7. Obsidian `#tags` as chips.
+8. Abbreviations wrapped in `<abbr>`.
+9. The front matter table, put first.
+
+Passes that add links or chips (references, tags, abbreviations) leave
+code, existing links and math alone.
+
+**In the browser.** Mermaid, KaTeX (math), Vega-Lite, abcjs and
+SmilesDrawer run in the page, and only on pages that use them. Their init
+scripts start after the page's text has been drawn, so it shows first, and
+they draw what's on screen before the rest. The browser keeps what they
+drew, by content and theme, and puts it straight back on the next visit,
+before the page first shows. Mermaid diagrams, math and charts therefore
+appear at once after the first time.
+
+**Caching.** Rendering is cheap: re-rendering a changed file typically
+takes a few milliseconds. Each save parses the whole file again, but
+highlighted code and drawings are cached by their content, so only the
+blocks an edit touched are highlighted or drawn again. Code blocks that do
+need highlighting (all of them, the first time) are highlighted on several
+threads at once. A file saved without changes isn't rendered again. When serving, the first page is rendered while the
+browser opens.
+
+**Delivery and updates.** A served page streams: the head and a
+"Rendering…" note are sent at once, and the article follows when it's
+ready. Stylesheets and the viewer's script are shared files the browser
+keeps, and long pages lay out only what's near the screen. Each version
+of a page has a fingerprint, which the page sends back when it connects
+for live updates, so a page that's up to date isn't sent again. When the
+file changes, the server compares the new render with the last, block by
+block, and sends only the blocks that changed and how many lines the rest
+moved. `live.js` has the browser libraries draw anything new before
+swapping it in (so nothing flickers), replaces only those blocks, and
+moves the line numbers of the ones below.
+
+**Other inputs.** CSV and TSV files skip Markdown and become tables. A
+folder without a README gets a generated listing, rendered like any
+Markdown. `--diff` renders the old and new versions and compares them block
+by block, and word by word inside changed text. The source view highlights
+the Markdown itself with the same highlighter.
 
 ## Security
 
@@ -1053,6 +1161,8 @@ app and the Linux desktop entry are thin launchers for the same command.
 - [ ] GitLab's `[[_TOC_]]` table of contents marker.
 - [ ] More themes: GitHub's dark dimmed and high-contrast variants, and a
   sepia reading theme.
+- [ ] Word-level highlighting in ```` ```diff ```` blocks: which words
+  changed between a removed line and the added line after it.
 
 **Other formats**
 
@@ -1091,6 +1201,10 @@ app and the Linux desktop entry are thin launchers for the same command.
 - [ ] The file at any revision (`--rev v1.0`), and a History tab: the
   file's commits, each opening its rendered diff.
 - [ ] Choose staged or unstaged changes for `--diff`.
+- [ ] Blame in the source view (<kbd>v</kbd>): author and date beside each
+  line, as editors show it.
+- [ ] Click a commit in blame to see that commit's rendered diff of the
+  file.
 
 **Reading**
 
@@ -1121,6 +1235,7 @@ app and the Linux desktop entry are thin launchers for the same command.
   section in the contents.
 - [ ] Proofing: highlight doubled words, passive voice and your own list
   of words to watch for.
+- [ ] Optionally dim bright images and screenshots in dark themes.
 
 **Speed**
 
@@ -1138,6 +1253,8 @@ app and the Linux desktop entry are thin launchers for the same command.
   (through a headless browser), so they don't carry 5 MB of Mermaid.
 - [ ] Load the highlighter's grammars for the languages a folder uses in
   the background at startup.
+- [ ] An optional resident viewer (a login item or user service) that new
+  files open in, so opening one starts no process at all.
 
 **Working with an editor**
 
@@ -1163,6 +1280,8 @@ app and the Linux desktop entry are thin launchers for the same command.
 - [ ] Export to plain GitHub Markdown: wiki links, embeds and includes
   resolved, for publishing an Obsidian note elsewhere.
 - [ ] Save a diagram, chart, map, model or math block as SVG or PNG.
+- [ ] Copy a selection as Markdown (the source it came from) as well as
+  rich text.
 - [ ] Copy a link to a heading or a block, from its link icon.
 - [ ] Graph, tags and backlinks in `-o` static sites.
 - [ ] Search in exported sites, from an index written at export time
@@ -1177,6 +1296,22 @@ app and the Linux desktop entry are thin launchers for the same command.
 
 - [ ] `--host`: let other devices on your network view the page, protected
   by a token in the address, with a QR code in the terminal for phones.
+
+**Command line**
+
+- [ ] Honour `$BROWSER`, the usual Unix way to choose a browser, below
+  `--browser` and the settings file.
+- [ ] `--body`: write just the rendered HTML fragment, without the page
+  around it or the inlined libraries, for use in pipelines.
+- [ ] `--format json` for `--lint` and `--check-links`, for CI and other
+  tools, and columns in their `file:line:col:` reports.
+- [ ] `-q`, `--quiet`: only errors, without the "Opened …" and
+  "Serving …" lines.
+- [ ] Print the address instead of starting a browser when there's no
+  display (over SSH, or no `DISPLAY` or `WAYLAND_DISPLAY` on Linux).
+- [ ] `--no-config`: ignore the settings file, so scripts and CI get the
+  same output on every machine.
+- [ ] Reload the settings file on SIGHUP, as servers do.
 
 **Platform and packaging**
 

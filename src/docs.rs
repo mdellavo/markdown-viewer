@@ -20,6 +20,7 @@ use notify_debouncer_full::notify::{RecommendedWatcher, RecursiveMode};
 use notify_debouncer_full::{DebounceEventResult, Debouncer, RecommendedCache, new_debouncer};
 use tokio::sync::{mpsc, watch};
 
+use crate::livepatch::Rendered;
 use crate::render::Renderer;
 
 /// How long a file must be quiet before it's rendered. Saves (a write, or
@@ -40,6 +41,9 @@ const MAX_SEARCH_FILE_BYTES: u64 = 2 * 1024 * 1024;
 #[derive(Debug, Clone, serde::Serialize, PartialEq)]
 pub struct Hit {
     pub file: String,
+    /// The file's front matter title.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub title: Option<String>,
     pub line: usize,
     pub text: String,
 }
@@ -48,7 +52,7 @@ pub struct Docs {
     root: PathBuf,
     /// Swapped when settings change (see `set_renderer`).
     renderer: std::sync::RwLock<Arc<Renderer>>,
-    channels: Mutex<HashMap<PathBuf, watch::Sender<String>>>,
+    channels: Mutex<HashMap<PathBuf, watch::Sender<Arc<Rendered>>>>,
     /// The Markdown of documents with no file (standard input, the
     /// clipboard, web addresses), for the source view and copying.
     sources: Mutex<HashMap<PathBuf, String>>,
@@ -137,7 +141,7 @@ impl Docs {
     }
 
     /// Live, rendered HTML for a document (canonical path under the root).
-    pub fn subscribe(&self, doc: &Path) -> Result<watch::Receiver<String>> {
+    pub fn subscribe(&self, doc: &Path) -> Result<watch::Receiver<Arc<Rendered>>> {
         let mut channels = self.channels.lock().unwrap();
         if let Some(tx) = channels.get(doc) {
             return Ok(tx.subscribe());
@@ -150,7 +154,7 @@ impl Docs {
                 .unwrap()
                 .insert(doc.to_path_buf(), inputs);
         }
-        let (tx, rx) = watch::channel(html);
+        let (tx, rx) = watch::channel(Arc::new(Rendered::first(html)));
         channels.insert(doc.to_path_buf(), tx);
         drop(channels);
         let dir = if doc.is_dir() {
@@ -216,10 +220,10 @@ impl Docs {
                         .insert(doc.clone(), inputs);
                 }
                 tx.send_if_modified(|current| {
-                    if *current == html {
+                    if current.html == html {
                         false
                     } else {
-                        *current = html;
+                        *current = Arc::new(Rendered::next(current, html));
                         true
                     }
                 });
@@ -301,16 +305,16 @@ impl Docs {
     }
 
     pub fn add_virtual(&self, key: &Path, html: String) {
-        let (tx, _) = watch::channel(html);
+        let (tx, _) = watch::channel(Arc::new(Rendered::first(html)));
         self.channels.lock().unwrap().insert(key.to_path_buf(), tx);
     }
 
     pub fn set_virtual(&self, key: &Path, html: String) {
         if let Some(tx) = self.channels.lock().unwrap().get(key) {
             tx.send_if_modified(|current| {
-                let changed = *current != html;
+                let changed = current.html != html;
                 if changed {
-                    *current = html;
+                    *current = Arc::new(Rendered::next(current, html));
                 }
                 changed
             });
@@ -333,7 +337,12 @@ impl Docs {
         let (files, _) = self.list_files();
         crate::obsidian::backlinks(&self.root, &files, &rel)
             .into_iter()
-            .map(|(file, line, text)| Hit { file, line, text })
+            .map(|(file, line, text)| Hit {
+                file,
+                title: None,
+                line,
+                text,
+            })
             .collect()
     }
 
@@ -360,6 +369,7 @@ impl Docs {
                 };
                 hits.push(Hit {
                     file: file.clone(),
+                    title: crate::frontmatter::title(&text),
                     line: i + 1,
                     text: snippet(line, at, needle.len()),
                 });
@@ -564,7 +574,15 @@ pub fn listing_markdown(root: &Path, dir: &Path) -> String {
         md.push_str(&format!("- 📁 [{}/]({}/)\n", escape_md(d), link(d)));
     }
     for f in &files {
-        md.push_str(&format!("- [{}]({})\n", escape_md(f), link(f)));
+        match crate::frontmatter::file_title(&dir.join(f)) {
+            Some(title) => md.push_str(&format!(
+                "- [{}]({}) <small>{}</small>\n",
+                escape_md(&title),
+                link(f),
+                crate::render::escape_text(f)
+            )),
+            None => md.push_str(&format!("- [{}]({})\n", escape_md(f), link(f))),
+        }
     }
     md
 }
@@ -674,7 +692,7 @@ mod tests {
         std::fs::write(&doc, "# Two\n").unwrap();
         docs.refresh(vec![doc.clone()]);
         assert_eq!(docs.render_count(), 2);
-        assert!(rx.borrow().contains("Two"));
+        assert!(rx.borrow().html.contains("Two"));
         // New settings change every page.
         docs.set_renderer(Arc::new(Renderer::new()));
         assert_eq!(docs.render_count(), 3);

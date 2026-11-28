@@ -295,11 +295,12 @@ html.mdv-sidebar-open .mdv-sidebar { transform: none; box-shadow: 0 0 24px rgba(
 /* Long pages (data-mdv-long, from ui.js): blocks off screen are skipped
    until they come near; sizes are guesses until a block has been seen
    (then remembered). Not headings, whose link icons sit outside them, and
-   containment would clip. */
-:root[data-mdv-long] .markdown-body > :is(p, ul, ol, pre, table, blockquote, dl, details, figure, div) {
+   containment would clip; not paragraphs either: each skipped element has
+   a cost, and thousands of small ones (a long essay) made pages a second
+   slower to load, while code, tables, lists and diagrams gain. */
+:root[data-mdv-long] .markdown-body > :is(ul, ol, pre, table, blockquote, dl, details, figure, div) {
   content-visibility: auto; contain-intrinsic-size: auto 160px;
 }
-:root[data-mdv-long] .markdown-body > p { contain-intrinsic-size: auto 3.5em; }
 @media print { :root[data-mdv-long] .markdown-body > * { content-visibility: visible; } }
 
 /* Moving between pages fades instead of switching at once (same-origin

@@ -103,7 +103,8 @@ pub fn export(
     }
 
     let copied = copy_assets(root, &out, &assets)?;
-    write_support(&out, &files, &libs)?;
+    let titles = crate::server::titles_of(root, &files);
+    write_support(&out, &files, &titles, &libs)?;
     Ok(Summary {
         pages,
         files: copied,
@@ -198,7 +199,7 @@ impl Site<'_> {
                 doc.to_string()
             }
         } else {
-            crate::server::file_title(&self.root.join(doc))
+            crate::server::page_title(&self.root.join(doc))
         };
         let depth = to.matches('/').count();
         let options = PageOptions {
@@ -395,13 +396,19 @@ fn copy_assets(root: &Path, out: &Path, assets: &BTreeSet<String>) -> Result<usi
 }
 
 /// `_mdv/`: the file list for the sidebar and the libraries pages need.
-fn write_support(out: &Path, files: &[String], libs: &Libs) -> Result<()> {
+fn write_support(
+    out: &Path,
+    files: &[String],
+    titles: &std::collections::BTreeMap<String, String>,
+    libs: &Libs,
+) -> Result<()> {
     let dir = out.join(SITE_DIR);
     std::fs::create_dir_all(&dir)?;
     let list = serde_json::to_string(files)?;
+    let titles = serde_json::to_string(titles)?;
     std::fs::write(
         dir.join("files.js"),
-        format!("window.mdvSiteFiles = {list};\n"),
+        format!("window.mdvSiteFiles = {list};\nwindow.mdvSiteTitles = {titles};\n"),
     )?;
     if libs.math {
         std::fs::write(dir.join("katex.js"), crate::render::KATEX_JS)?;

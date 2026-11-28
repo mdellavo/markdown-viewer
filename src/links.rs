@@ -96,6 +96,10 @@ impl Checker {
     /// Render a file the way the viewer would (for its links and anchors).
     pub fn render(&self, file: &Path) -> Option<String> {
         let text = std::fs::read_to_string(file).ok()?;
+        self.render_text(file, &text)
+    }
+
+    fn render_text(&self, file: &Path, text: &str) -> Option<String> {
         let dir = file.parent()?;
         let ctx = crate::obsidian::LinkContext {
             root: &self.root,
@@ -104,13 +108,22 @@ impl Checker {
             served: false,
             depth: 0,
         };
-        Some(self.renderer.render_doc(&text, Some(&ctx)))
+        Some(self.renderer.render_doc(text, Some(&ctx)))
     }
 
     /// Broken local links in one file, the web links (checked separately,
     /// with `--online`), and how many links there were in all.
     pub fn check(&self, file: &Path) -> (Vec<Broken>, Vec<Link>, usize) {
-        let Some(html) = self.render(file) else {
+        match std::fs::read_to_string(file) {
+            Ok(text) => self.check_text(file, &text),
+            Err(_) => (Vec::new(), Vec::new(), 0),
+        }
+    }
+
+    /// Like `check`, for text that may not be in a file (standard input):
+    /// `file` only places it (links are relative to its folder).
+    pub fn check_text(&self, file: &Path, text: &str) -> (Vec<Broken>, Vec<Link>, usize) {
+        let Some(html) = self.render_text(file, text) else {
             return (Vec::new(), Vec::new(), 0);
         };
         self.anchors
@@ -167,11 +180,14 @@ impl Checker {
                 dir.join(decoded.as_ref())
             }
         };
-        if !resolved.exists() {
+        // A link within the page (`#part`) needs no file: the page may be
+        // standard input.
+        let same_page = path.is_empty();
+        if !same_page && !resolved.exists() {
             return Some("file not found".into());
         }
         let fragment = fragment.filter(|f| !f.is_empty() && !f.starts_with("mdv-line-"))?;
-        if resolved.is_dir() || !crate::docs::is_markdown(&resolved) {
+        if !same_page && (resolved.is_dir() || !crate::docs::is_markdown(&resolved)) {
             return None;
         }
         let fragment = percent_decode_str(fragment)

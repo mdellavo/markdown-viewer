@@ -29,7 +29,10 @@ pub fn mdv() -> Command {
     let mut cmd = Command::new(BIN);
     let dir = test_dir();
     cmd.env("MARKDOWN_VIEWER_CONFIG", dir.join("config.toml"))
-        .env("MARKDOWN_VIEWER_STATE", dir.join("state.json"));
+        .env("MARKDOWN_VIEWER_STATE", dir.join("state.json"))
+        // Piped standard input is read as the document when no FILE is
+        // given; tests that want that pipe it themselves.
+        .stdin(Stdio::null());
     cmd
 }
 

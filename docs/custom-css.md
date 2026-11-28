@@ -195,7 +195,7 @@ in `@media print`. `@page` sets the paper size and margins.
 | `.mdv-wikilink-missing` | a wiki link to a note that doesn't exist |
 | `.task-list-item`, `.task-list-item-checkbox` | task list items |
 | `:root[data-mdv-number] .markdown-body h2::before` | heading numbers (`--number-headings`) |
-| `:root[data-mdv-long]` | a long page, whose top-level blocks use `content-visibility: auto` (they're laid out when near the screen, and contain their content: set `content-visibility: visible` on a block whose content should overflow it) |
+| `:root[data-mdv-long]` | a long page, whose top-level blocks other than paragraphs and headings use `content-visibility: auto` (they're laid out when near the screen, and contain their content: set `content-visibility: visible` on a block whose content should overflow it) |
 
 The viewer's UI (`.mdv-toolbar`, `.mdv-sidebar` and other `.mdv-ui`
 elements) can be styled too, but its structure may change between

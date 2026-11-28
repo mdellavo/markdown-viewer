@@ -1552,6 +1552,7 @@ fn long_pages_open_quickly_and_keep_their_shape() {
     for i in 0..400 {
         text.push_str(&format!("Paragraph {i}.\n\n"));
     }
+    text.push_str("```\ncode at the end\n```\n");
     std::fs::write(&md, &text).unwrap();
     let server = serve(&md, &[]);
     let url = format!("http://{}/", server.addr);
@@ -1565,13 +1566,14 @@ fn long_pages_open_quickly_and_keep_their_shape() {
         &tab,
         "const ps = document.querySelectorAll('.markdown-body > p');
          const img = document.querySelector('img[alt=wide]');
+         const last = document.querySelector('.markdown-body').lastElementChild;
          return JSON.stringify([document.documentElement.hasAttribute('data-mdv-long'),
-           getComputedStyle(ps[ps.length - 1]).contentVisibility,
+           getComputedStyle(last).contentVisibility + '/' + getComputedStyle(ps[ps.length - 1]).contentVisibility,
            img.getAttribute('width'), img.getAttribute('height'), img.getAttribute('loading')]);",
     );
     assert_eq!(
         shape.as_str().unwrap(),
-        r#"[true,"auto","4","2","lazy"]"#,
+        r#"[true,"auto/visible","4","2","lazy"]"#,
         "long page skips blocks off screen, image sized and loaded when near"
     );
     // Opened again, the remembered diagram is in place before the page's
@@ -1733,5 +1735,51 @@ fn blame_shows_who_changed_a_paragraph() {
         &tab,
         "document.querySelector('.mdv-blame').hidden",
         "blame off",
+    );
+}
+
+#[test]
+fn files_sidebar_shows_titles() {
+    let Some(browser) = browser() else { return };
+    let dir = tempfile::tempdir().unwrap();
+    let root = dir.path();
+    std::fs::write(root.join("a.md"), "# A\n").unwrap();
+    std::fs::write(
+        root.join("zz-notes.md"),
+        "---\ntitle: Alpha notes\n---\n# Z\n",
+    )
+    .unwrap();
+    let server = serve(root, &[]);
+    let tab = open(&browser, &format!("http://{}/a.md", server.addr));
+    press(&tab, "f");
+    until(
+        &tab,
+        "document.querySelectorAll('.mdv-tree a').length === 2",
+        "the file list",
+    );
+    assert_eq!(
+        js(
+            &tab,
+            "return [...document.querySelectorAll('.mdv-tree a')].map(a => a.textContent + '|' + a.title).join(',');"
+        ),
+        serde_json::json!("a.md|a.md,Alpha notes|zz-notes.md"),
+        "the title in place of the name, sorted by it"
+    );
+    // Filtering matches titles too.
+    js(
+        &tab,
+        "const f = document.querySelector('.mdv-filter'); f.value = 'alpha'; f.dispatchEvent(new Event('input')); return 0;",
+    );
+    until(
+        &tab,
+        "document.querySelectorAll('.mdv-tree a').length === 1",
+        "the filtered list",
+    );
+    assert_eq!(
+        js(
+            &tab,
+            "return document.querySelector('.mdv-tree a').textContent;"
+        ),
+        serde_json::json!("Alpha notes")
     );
 }

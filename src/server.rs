@@ -440,7 +440,7 @@ fn doc_page(state: &AppState, doc: &Path) -> Response {
         .get(doc.to_string_lossy().as_ref())
         .map(|p| p.line);
     let page = PageOptions {
-        title: file_title(doc),
+        title: page_title(doc),
         theme: prefs.theme.unwrap_or(template.theme),
         sidebar: prefs.sidebar,
         resume_line,
@@ -469,9 +469,15 @@ fn doc_page(state: &AppState, doc: &Path) -> Response {
     tokio::spawn(async move {
         let rest = tokio::task::spawn_blocking(move || {
             // Files say when they last changed in git (folder listings don't).
-            let page = page.with_meta_for(&doc, true);
+            let mut page = page.with_meta_for(&doc, true);
             let body = match docs.subscribe(&doc) {
-                Ok(rx) => rx.borrow().clone(),
+                Ok(rx) => {
+                    let current = rx.borrow().clone();
+                    // The page says which version it shows when it connects
+                    // for updates, so it isn't sent the same page again.
+                    page.live_version = Some(current.id.clone());
+                    current.html.clone()
+                }
                 Err(e) => format!(
                     "<p class=\"mdv-error\">Couldn't show this page: {}</p>",
                     crate::render::escape_text(&format!("{e:#}"))
@@ -491,9 +497,16 @@ fn doc_page(state: &AppState, doc: &Path) -> Response {
 struct EventsQuery {
     #[serde(default)]
     doc: String,
+    /// The version the page shows (`livepatch::Rendered::id`).
+    #[serde(default)]
+    have: String,
 }
 
-async fn events(State(state): State<AppState>, Query(q): Query<EventsQuery>) -> Response {
+async fn events(
+    State(state): State<AppState>,
+    headers: HeaderMap,
+    Query(q): Query<EventsQuery>,
+) -> Response {
     let doc = if q.doc.is_empty() || is_main(&state, &q.doc) {
         match &state.main {
             Some(main) => Some(main.clone()),
@@ -512,10 +525,33 @@ async fn events(State(state): State<AppState>, Query(q): Query<EventsQuery>) -> 
         Ok(rx) => rx,
         Err(_) => return StatusCode::NOT_FOUND.into_response(),
     };
-    // WatchStream yields the current value first, so a reconnecting page
-    // (e.g. after the laptop slept) immediately catches up.
-    let updates = WatchStream::new(rx)
-        .map(|body| Ok::<_, Infallible>(Event::default().event("update").data(sse_safe(&body))));
+    // What the page shows: what it said it had, or after a dropped
+    // connection, the last version we sent it (browsers send that back).
+    let mut known = headers
+        .get("last-event-id")
+        .and_then(|v| v.to_str().ok())
+        .map(str::to_string)
+        .filter(|v| !v.is_empty())
+        .or_else(|| (!q.have.is_empty()).then(|| q.have.clone()));
+    // WatchStream yields the current version first: nothing to send if the
+    // page has it, just the changed blocks if it has the one before, else
+    // the whole page (a page that can't apply a patch reconnects without
+    // saying what it has, and gets this).
+    let updates = WatchStream::new(rx).filter_map(move |current| {
+        if known.as_deref() == Some(current.id.as_str()) {
+            return None;
+        }
+        let event = match &current.patch {
+            Some(patch) if known.as_deref() == Some(patch.from.as_str()) => Event::default()
+                .event("patch")
+                .data(serde_json::to_string(patch).unwrap_or_default()),
+            _ => Event::default()
+                .event("update")
+                .data(sse_safe(&current.html)),
+        };
+        known = Some(current.id.clone());
+        Some(Ok::<_, Infallible>(event.id(current.id.clone())))
+    });
     let shutdown = WatchStream::from_changes(state.closing.clone())
         .filter(|closing| *closing)
         .map(|_| Ok(Event::default().event("close").data("bye")));
@@ -1061,12 +1097,26 @@ async fn whoami(State(state): State<AppState>) -> Response {
 
 async fn list_files(State(state): State<AppState>) -> Response {
     let docs = state.docs.clone();
-    match tokio::task::spawn_blocking(move || docs.list_documents()).await {
-        Ok((files, truncated)) => no_store(
-            Json(serde_json::json!({ "files": files, "truncated": truncated })).into_response(),
+    let listed = move || {
+        let (files, truncated) = docs.list_documents();
+        let titles = titles_of(docs.root(), &files);
+        (files, truncated, titles)
+    };
+    match tokio::task::spawn_blocking(listed).await {
+        Ok((files, truncated, titles)) => no_store(
+            Json(serde_json::json!({ "files": files, "truncated": truncated, "titles": titles }))
+                .into_response(),
         ),
         Err(_) => StatusCode::INTERNAL_SERVER_ERROR.into_response(),
     }
+}
+
+/// The front matter titles of `files` (relative to `root`) that have one.
+pub fn titles_of(root: &Path, files: &[String]) -> std::collections::BTreeMap<String, String> {
+    files
+        .iter()
+        .filter_map(|f| Some((f.clone(), crate::frontmatter::file_title(&root.join(f))?)))
+        .collect()
 }
 
 /// mermaid.min.js, sent still gzip-compressed (every browser accepts that).
@@ -1213,6 +1263,14 @@ fn no_store(mut resp: Response) -> Response {
     resp
 }
 
+/// What a document is called: its front matter `title:`, else its file
+/// name.
+pub fn page_title(path: &Path) -> String {
+    crate::frontmatter::file_title(path).unwrap_or_else(|| file_title(path))
+}
+
+/// A file's name (also identifies viewers in the registry, so it mustn't
+/// change while the file is edited).
 pub fn file_title(path: &Path) -> String {
     path.file_name()
         .map(|n| n.to_string_lossy().into_owned())

@@ -34,6 +34,7 @@ mod instances;
 mod libraries;
 mod links;
 mod lint;
+mod livepatch;
 mod modelformats;
 mod molecules;
 mod obsidian;
@@ -64,9 +65,11 @@ use render::{FrontMatter, PageOptions, RenderOptions, Renderer, Style, Theme};
 struct Cli {
     /// Markdown file to render, a folder to browse (default: the current
     /// folder), a web address (https://…, including GitHub and GitLab file
-    /// and repository pages), or "-" to read standard input. Folders are always served
-    /// with live reload.
-    file: Option<PathBuf>,
+    /// and repository pages), or "-" to read standard input (also read
+    /// when it's piped in and no FILE is given). Folders are always served
+    /// with live reload. --lint and --check-links take any number.
+    #[arg(value_name = "FILE")]
+    files: Vec<PathBuf>,
 
     /// Serve the page and live-reload it whenever the file changes.
     #[arg(short, long)]
@@ -84,12 +87,12 @@ struct Cli {
 
     /// Preview the clipboard instead of a file. With --watch, the page
     /// follows the clipboard as it changes.
-    #[arg(long, conflicts_with = "file")]
+    #[arg(long, conflicts_with = "files")]
     clipboard: bool,
 
     /// Scroll a running viewer to FILE:LINE, starting one if needed. For
     /// editor commands (see editors/ in the repository).
-    #[arg(long, value_name = "FILE:LINE", conflicts_with_all = ["file", "clipboard", "output", "pdf"])]
+    #[arg(long, value_name = "FILE:LINE", conflicts_with_all = ["files", "clipboard", "output", "pdf"])]
     goto: Option<String>,
 
     /// With --goto: do nothing if no viewer is showing the file (for
@@ -110,7 +113,7 @@ struct Cli {
 
     /// Show the files and folders you opened recently (also what you get
     /// with no FILE in your home folder).
-    #[arg(long, conflicts_with_all = ["file", "clipboard", "goto", "output", "pdf", "check_links", "lint"])]
+    #[arg(long, conflicts_with_all = ["files", "clipboard", "goto", "output", "pdf", "check_links", "lint"])]
     recent: bool,
 
     /// With --check-links: also check web links (needs curl).
@@ -234,10 +237,54 @@ struct Cli {
     generate_man: bool,
 }
 
+/// Exit statuses: 0 success; 1 problems found (--lint, --check-links);
+/// 2 errors (as for bad options).
+const EXIT_PROBLEMS: i32 = 1;
+const EXIT_ERROR: i32 = 2;
+
 fn main() {
     if let Err(err) = run(Cli::parse()) {
+        // Whoever was reading our output stopped (`… | head`): stop quietly,
+        // as if by SIGPIPE, like other tools.
+        if is_broken_pipe(&err) {
+            std::process::exit(if cfg!(unix) { 128 + 13 } else { 1 });
+        }
         eprintln!("markdown-viewer: {err:#}");
-        std::process::exit(1);
+        std::process::exit(EXIT_ERROR);
+    }
+}
+
+fn is_broken_pipe(err: &anyhow::Error) -> bool {
+    err.chain().any(|e| {
+        e.downcast_ref::<std::io::Error>()
+            .is_some_and(|e| e.kind() == std::io::ErrorKind::BrokenPipe)
+    })
+}
+
+/// Standard input is data to read: a pipe or a non-empty file (`< notes.md`),
+/// not a terminal, `/dev/null` or nothing at all, as when started by a
+/// desktop launcher or an editor.
+fn stdin_has_data() -> bool {
+    use std::io::IsTerminal as _;
+    if std::io::stdin().is_terminal() {
+        return false;
+    }
+    #[cfg(unix)]
+    {
+        use std::os::fd::AsFd as _;
+        use std::os::unix::fs::FileTypeExt as _;
+        let Ok(fd) = std::io::stdin().as_fd().try_clone_to_owned() else {
+            return false;
+        };
+        let Ok(meta) = std::fs::File::from(fd).metadata() else {
+            return false;
+        };
+        let kind = meta.file_type();
+        kind.is_fifo() || (kind.is_file() && meta.len() > 0)
+    }
+    #[cfg(not(unix))]
+    {
+        false
     }
 }
 
@@ -428,6 +475,19 @@ fn run(cli: Cli) -> Result<()> {
     if cli.uninstall_desktop {
         return desktop::uninstall();
     }
+    let mut cli = cli;
+    // `cat notes.md | markdown-viewer`: the piped text is the document.
+    if cli.files.is_empty()
+        && !cli.clipboard
+        && !cli.recent
+        && cli.goto.is_none()
+        && stdin_has_data()
+    {
+        cli.files.push(PathBuf::from("-"));
+    }
+    if cli.files.len() > 1 && !(cli.check_links || cli.lint) {
+        bail!("only --lint and --check-links take more than one FILE");
+    }
     let settings = Settings::new(&cli, Config::load()?)?;
     let cwd = std::env::current_dir()?.canonical()?;
 
@@ -451,7 +511,7 @@ fn run(cli: Cli) -> Result<()> {
     // so it's always served.
     let home = platform::home().and_then(|h| h.canonical().ok());
     let show_recent = cli.recent
-        || (cli.file.is_none()
+        || (cli.files.is_empty()
             && !cli.clipboard
             && goto.is_none()
             && settings.recent
@@ -459,8 +519,14 @@ fn run(cli: Cli) -> Result<()> {
     let watch = cli.watch || goto.is_some() || show_recent;
 
     if cli.check_links || cli.lint {
-        let target = cli.file.clone().unwrap_or_else(|| cwd.clone());
-        return check(&settings, &target, cli.check_links, cli.online, cli.lint);
+        return check(
+            &settings,
+            &cli.files,
+            &cwd,
+            cli.check_links,
+            cli.online,
+            cli.lint,
+        );
     }
 
     let source = if let Some((file, _)) = &goto {
@@ -479,7 +545,7 @@ fn run(cli: Cli) -> Result<()> {
             root: home,
         }
     } else {
-        match &cli.file {
+        match cli.files.first() {
             Some(p) if p.as_os_str() == "-" => {
                 let mut text = String::new();
                 std::io::stdin()
@@ -555,7 +621,7 @@ fn run(cli: Cli) -> Result<()> {
             path.parent()
                 .context("file has no parent folder")?
                 .to_path_buf(),
-            server::file_title(path),
+            server::page_title(path),
         ),
         Source::Text { name, text, root } => (text.clone(), root.clone(), name.to_string()),
         Source::Diff { file, rev } => (
@@ -563,7 +629,7 @@ fn run(cli: Cli) -> Result<()> {
             file.parent()
                 .context("file has no parent folder")?
                 .to_path_buf(),
-            format!("{} (since {rev})", server::file_title(file)),
+            format!("{} (since {rev})", server::page_title(file)),
         ),
         Source::Url { remote, text, root } => (text.clone(), root.clone(), remote.title()),
     };
@@ -743,59 +809,131 @@ fn parse_goto(spec: &str) -> Result<(PathBuf, u32)> {
 /// --check-links: report broken links; fail if there are any.
 /// `--check-links` and/or `--lint`: report problems as `file:line: what
 /// (why)`, and exit with status 1 if there are any.
-fn check(settings: &Settings, target: &Path, links: bool, online: bool, lint: bool) -> Result<()> {
-    let target = target
-        .canonical()
-        .with_context(|| format!("cannot open {}", target.display()))?;
-    let (root, files) = if target.is_dir() {
-        let (files, _) = docs::markdown_files(&target);
-        let files = files.iter().map(|f| target.join(f)).collect();
-        (target.clone(), files)
+/// `--lint` and `--check-links` over `targets` (files, folders, or "-" for
+/// standard input; the current folder if none). Problems go to stdout as
+/// `path:line: …`, with paths as given on the command line (so editors and
+/// other tools find them), and a summary to stderr. Exits with
+/// `EXIT_PROBLEMS` if there were any.
+fn check(
+    settings: &Settings,
+    targets: &[PathBuf],
+    cwd: &Path,
+    links: bool,
+    online: bool,
+    lint: bool,
+) -> Result<()> {
+    /// One document: where it is (a stand-in path in `cwd` for standard
+    /// input), how to name it, and its text if it isn't read from the file.
+    struct Input {
+        path: PathBuf,
+        shown: String,
+        text: Option<String>,
+        root: PathBuf,
+    }
+    let default = [PathBuf::from(".")];
+    let targets = if targets.is_empty() {
+        &default[..]
     } else {
-        let parent = target.parent().context("file has no parent folder")?;
-        let root = obsidian::vault_root(parent).unwrap_or_else(|| parent.to_path_buf());
-        (root, vec![target.clone()])
+        targets
     };
-    let renderer = Arc::new(Renderer::with_options(settings.render_options(true, &root)));
-    let checker = links::Checker::new(renderer, root.clone());
-    // Lint without Obsidian embeds (other files' problems) or GitHub links.
-    let lint_renderer = Renderer::with_options(RenderOptions {
-        obsidian: false,
-        github: None,
-        ..settings.render_options(true, &root)
-    });
-    let shown = |f: &Path| -> String {
-        let base = if target.is_dir() { &target } else { &root };
-        f.strip_prefix(base)
-            .map(|p| p.display().to_string())
-            .unwrap_or_else(|_| f.display().to_string())
-    };
+    let mut inputs = Vec::new();
+    let mut stdin_used = false;
+    for typed in targets {
+        if typed.as_os_str() == "-" {
+            if std::mem::replace(&mut stdin_used, true) {
+                continue;
+            }
+            let mut text = String::new();
+            std::io::stdin()
+                .read_to_string(&mut text)
+                .context("cannot read standard input")?;
+            inputs.push(Input {
+                path: cwd.join("(standard input)"),
+                shown: "(standard input)".into(),
+                text: Some(text),
+                root: obsidian::vault_root(cwd).unwrap_or_else(|| cwd.to_path_buf()),
+            });
+            continue;
+        }
+        let target = typed
+            .canonical()
+            .with_context(|| format!("cannot open {}", typed.display()))?;
+        if target.is_dir() {
+            let (files, _) = docs::markdown_files(&target);
+            // `docs` + `guide/a.md` → `docs/guide/a.md`; the current folder
+            // (".") adds nothing.
+            let prefix = if typed.as_os_str() == "." {
+                PathBuf::new()
+            } else {
+                typed.clone()
+            };
+            for f in files {
+                inputs.push(Input {
+                    path: target.join(&f),
+                    shown: prefix.join(&f).display().to_string(),
+                    text: None,
+                    root: target.clone(),
+                });
+            }
+        } else {
+            let parent = target.parent().context("file has no parent folder")?;
+            inputs.push(Input {
+                shown: typed.display().to_string(),
+                text: None,
+                root: obsidian::vault_root(parent).unwrap_or_else(|| parent.to_path_buf()),
+                path: target,
+            });
+        }
+    }
 
+    // A link checker and lint renderer per root (many files usually share
+    // one).
+    let mut tools: std::collections::HashMap<PathBuf, (links::Checker, Renderer)> =
+        std::collections::HashMap::new();
     let mut problems: Vec<(String, u32, String, String)> = Vec::new();
     let mut web: Vec<(String, links::Link)> = Vec::new();
     let mut total = 0;
     let mut lint_count = 0;
-    for file in &files {
+    for input in &inputs {
+        let (checker, lint_renderer) = tools.entry(input.root.clone()).or_insert_with(|| {
+            let renderer = Arc::new(Renderer::with_options(
+                settings.render_options(true, &input.root),
+            ));
+            // Lint without Obsidian embeds (other files' problems) or
+            // GitHub links.
+            let lint_renderer = Renderer::with_options(RenderOptions {
+                obsidian: false,
+                github: None,
+                ..settings.render_options(true, &input.root)
+            });
+            (
+                links::Checker::new(renderer, input.root.clone()),
+                lint_renderer,
+            )
+        });
+        let text = match &input.text {
+            Some(text) => text.clone(),
+            None => read(&input.path)?,
+        };
         if lint {
-            let text = read(file)?;
             for p in lint::check(
                 &text,
                 &lint_renderer.render_body(&text),
                 &settings.lint_ignore,
             ) {
                 lint_count += 1;
-                problems.push((shown(file), p.line, p.message, p.rule.to_string()));
+                problems.push((input.shown.clone(), p.line, p.message, p.rule.to_string()));
             }
         }
         if !links {
             continue;
         }
-        let (broken, external, count) = checker.check(file);
+        let (broken, external, count) = checker.check_text(&input.path, &text);
         total += count;
         for b in broken {
-            problems.push((shown(file), b.line, b.target, b.reason));
+            problems.push((input.shown.clone(), b.line, b.target, b.reason));
         }
-        web.extend(external.into_iter().map(|l| (shown(file), l)));
+        web.extend(external.into_iter().map(|l| (input.shown.clone(), l)));
     }
     if online && !web.is_empty() {
         let urls = web.iter().map(|(_, l)| l.target.clone()).collect();
@@ -807,21 +945,23 @@ fn check(settings: &Settings, target: &Path, links: bool, online: bool, lint: bo
         }
     }
     problems.sort();
+    let mut out = std::io::stdout().lock();
     for (file, line, target, reason) in &problems {
-        say(&format!("{file}:{line}: {target} ({reason})"));
+        writeln!(out, "{file}:{line}: {target} ({reason})")?;
     }
+    out.flush()?;
     let not_checked = if online || web.is_empty() {
         String::new()
     } else {
         format!(" {} web links not checked (add --online).", web.len())
     };
-    let files_word = if files.len() == 1 { "file" } else { "files" };
+    let files_word = if inputs.len() == 1 { "file" } else { "files" };
     if links {
-        say(&format!(
+        eprintln!(
             "Checked {total} links in {} {files_word}: {} broken.{not_checked}",
-            files.len(),
+            inputs.len(),
             problems.len() - lint_count
-        ));
+        );
     }
     if lint {
         let word = if lint_count == 1 {
@@ -829,13 +969,10 @@ fn check(settings: &Settings, target: &Path, links: bool, online: bool, lint: bo
         } else {
             "problems"
         };
-        say(&format!(
-            "Linted {} {files_word}: {lint_count} {word}.",
-            files.len()
-        ));
+        eprintln!("Linted {} {files_word}: {lint_count} {word}.", inputs.len());
     }
     if !problems.is_empty() {
-        std::process::exit(1);
+        std::process::exit(EXIT_PROBLEMS);
     }
     Ok(())
 }
@@ -1050,7 +1187,7 @@ fn serve(cli: &Cli, settings: &Settings, source: &Source, start_line: Option<u32
                 say("Page closed; exiting.");
                 Ok(())
             }
-            _ = tokio::signal::ctrl_c() => {
+            _ = stop_requested() => {
                 // Let pages close their window (or show "stopped") before we go.
                 handle.announce_shutdown();
                 tokio::time::sleep(Duration::from_millis(300)).await;
@@ -1058,6 +1195,30 @@ fn serve(cli: &Cli, settings: &Settings, source: &Source, start_line: Option<u32
             }
         }
     })
+}
+
+/// Ctrl-C, or (on Unix) a request to terminate (`kill`, a service
+/// manager stopping it): both shut down the same orderly way.
+async fn stop_requested() {
+    #[cfg(unix)]
+    {
+        use tokio::signal::unix::{SignalKind, signal};
+        match signal(SignalKind::terminate()) {
+            Ok(mut term) => {
+                tokio::select! {
+                    _ = tokio::signal::ctrl_c() => {}
+                    _ = term.recv() => {}
+                }
+            }
+            Err(_) => {
+                let _ = tokio::signal::ctrl_c().await;
+            }
+        }
+    }
+    #[cfg(not(unix))]
+    {
+        let _ = tokio::signal::ctrl_c().await;
+    }
 }
 
 /// Run this command again as a detached background viewer

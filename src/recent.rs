@@ -74,10 +74,12 @@ fn shown_at(list: &[RecentItem], root: &Path, now: u64, home: Option<&Path>) -> 
         .map(|item| {
             let path = Path::new(&item.path);
             let is_dir = path.is_dir();
-            let name = path
-                .file_name()
-                .map(|n| n.to_string_lossy().into_owned())
-                .unwrap_or_else(|| item.path.clone());
+            // A Markdown file's front matter title, else its name.
+            let name = crate::frontmatter::file_title(path).unwrap_or_else(|| {
+                path.file_name()
+                    .map(|n| n.to_string_lossy().into_owned())
+                    .unwrap_or_else(|| item.path.clone())
+            });
             let href = path.strip_prefix(root).ok().map(|rel| {
                 let url: Vec<String> = rel
                     .iter()
@@ -300,5 +302,24 @@ mod tests {
         assert!(!block.contains("\n\n"));
         let _ = shown;
         assert!(page_at(&[], &home, 0, None).contains("Nothing yet"));
+    }
+
+    #[test]
+    fn titled_files_show_their_title() {
+        let dir = tempfile::tempdir().unwrap();
+        let md = dir.path().join("q4.md");
+        std::fs::write(&md, "---\ntitle: Quarterly plan\n---\n").unwrap();
+        let other = dir.path().join("other.md");
+        std::fs::write(&other, "# Other\n").unwrap();
+        let list: Vec<RecentItem> = [&md, &other]
+            .iter()
+            .map(|p| RecentItem {
+                path: p.to_string_lossy().into_owned(),
+                at: 0,
+            })
+            .collect();
+        let shown = shown_at(&list, dir.path(), 0, None);
+        assert_eq!(shown[0].name, "Quarterly plan");
+        assert_eq!(shown[1].name, "other.md");
     }
 }

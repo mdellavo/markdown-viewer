@@ -713,10 +713,14 @@
 
   // Files: every Markdown file under the served folder.
   var files = null;
+  // Front matter titles, shown in place of file names.
+  var titles = {};
+  function fileLabel(f) { return titles[f] || f.slice(f.lastIndexOf("/") + 1); }
   function loadFiles() {
     if (files) return;
     if (siteRoot !== null) {
       files = window.mdvSiteFiles || [];
+      titles = window.mdvSiteTitles || {};
       filesLoaded = true;
       renderFiles();
       return;
@@ -725,6 +729,7 @@
     fileList.append(el("div", { "class": "mdv-empty" }, "Loading…"));
     fetch("/__mdv/files").then(function (r) { return r.json(); }).then(function (data) {
       files = data.files || [];
+      titles = data.titles || {};
       filesLoaded = true;
       renderFiles();
       if (data.truncated) fileList.append(el("div", { "class": "mdv-empty" }, "Showing the first " + files.length + " files"));
@@ -805,9 +810,9 @@
       into.append(wrap);
     });
     node.files.slice().sort(function (a, b) {
-      return byName(a.slice(a.lastIndexOf("/") + 1), b.slice(b.lastIndexOf("/") + 1));
+      return byName(fileLabel(a), fileLabel(b));
     }).forEach(function (f) {
-      var a = treeRow("a", { href: fileHref(f), title: f }, fileIcon(f), f.slice(f.lastIndexOf("/") + 1));
+      var a = treeRow("a", { href: fileHref(f), title: f }, fileIcon(f), fileLabel(f));
       if (f === currentDoc) a.classList.add("mdv-active");
       into.append(a);
     });
@@ -815,7 +820,9 @@
   function renderFiles() {
     var q = filter.value.trim().toLowerCase();
     fileList.textContent = "";
-    var shown = files.filter(function (f) { return !q || f.toLowerCase().indexOf(q) !== -1; });
+    var shown = files.filter(function (f) {
+      return !q || f.toLowerCase().indexOf(q) !== -1 || (titles[f] || "").toLowerCase().indexOf(q) !== -1;
+    });
     if (!shown.length) {
       fileList.append(el("div", { "class": "mdv-empty" }, q ? "No matching files" : "No Markdown files"));
       return;
@@ -866,7 +873,7 @@
           title: h.file + ":" + h.line,
         });
         var where = el("span", { "class": "mdv-hit-file" });
-        where.textContent = h.file + ":" + h.line;
+        where.textContent = (h.title || h.file) + ":" + h.line;
         a.append(where, highlighted(h.text, q));
         hitList.append(a);
       });
@@ -2249,7 +2256,18 @@
     }
   });
 
-  addCopyButtons(body);
-  buildContents();
-  updateStats();
+  // Not needed for the first frame (the word count, the contents list,
+  // copy buttons): built just after it, so a long page shows sooner. A
+  // frame's callback runs before it's drawn, so wait one more turn; at most
+  // 300 ms, as frames don't come in a background tab.
+  var started = false;
+  function finishStartup() {
+    if (started) return;
+    started = true;
+    addCopyButtons(body);
+    buildContents();
+    updateStats();
+  }
+  requestAnimationFrame(function () { setTimeout(finishStartup, 0); });
+  setTimeout(finishStartup, 300);
 })();

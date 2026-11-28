@@ -63,7 +63,7 @@ hide\:"Leave it out"))' \
 '--help[Print help (see more with '\''--help'\'')]' \
 '-V[Print version]' \
 '--version[Print version]' \
-'::file -- Markdown file to render, a folder to browse (default\: the current folder), a web address (https\://…, including GitHub and GitLab file and repository pages), or "-" to read standard input. Folders are always served with live reload:_files' \
+'*::files -- Markdown file to render, a folder to browse (default\: the current folder), a web address (https\://…, including GitHub and GitLab file and repository pages), or "-" to read standard input (also read when it'\''s piped in and no FILE is given). Folders are always served with live reload. --lint and --check-links take any number:_files' \
 && ret=0
 }
 

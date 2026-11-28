@@ -185,7 +185,7 @@ const VOID: &[&str] = &[
 ];
 
 /// The top-level elements of rendered HTML.
-fn blocks(html: &str) -> Vec<&str> {
+pub fn blocks(html: &str) -> Vec<&str> {
     let mut out = Vec::new();
     let mut rest = html.trim_start();
     let mut offset = html.len() - rest.len();

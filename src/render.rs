@@ -9,7 +9,7 @@ use comrak::adapters::{
     CodefenceMeta, CodefenceRendererAdapter, SyntaxHighlightMeta, SyntaxHighlighterAdapter,
 };
 use comrak::plugins::syntect::{SyntectAdapter, SyntectAdapterBuilder};
-use comrak::{Options, markdown_to_html_with_plugins, options::Plugins};
+use comrak::{Options, options::Plugins};
 
 use crate::theme::{HL_PREFIX, base_css};
 pub use crate::theme::{Style, Theme};
@@ -74,6 +74,9 @@ pub struct PageOptions {
     pub served: bool,
     /// Include the live-reload script (requires `served`).
     pub live: bool,
+    /// The version of the document the page shows (live pages), sent back
+    /// when it connects for updates.
+    pub live_version: Option<String>,
     /// When the server stops, close the window instead of just showing a
     /// "stopped" banner (requires `live`).
     pub close_on_exit: bool,
@@ -234,6 +237,15 @@ impl RenderCache {
         }
     }
 
+    fn contains(&self, kind: &str, code: &str) -> bool {
+        // (The key is owned; a lookup by parts would need a borrowed form.)
+        self.entries
+            .lock()
+            .unwrap()
+            .0
+            .contains_key(&(kind.to_string(), code.to_string()))
+    }
+
     fn get_or(&self, kind: &str, code: &str, make: impl FnOnce() -> String) -> String {
         let key = (kind.to_string(), code.to_string());
         if let Some(hit) = self.entries.lock().unwrap().0.get(&key) {
@@ -258,18 +270,61 @@ struct CachedHighlighter {
     cache: RenderCache,
 }
 
+/// Below this many blocks to highlight, threads cost more than they save.
+const PARALLEL_HIGHLIGHT_MIN: usize = 4;
+
+impl CachedHighlighter {
+    fn highlight(&self, lang: &str, code: &str) -> String {
+        self.cache.get_or(lang, code, || {
+            let mut s = String::new();
+            let _ = self
+                .inner
+                .write_highlighted(&mut s, &SyntaxHighlightMeta::new(lang, "", code));
+            s
+        })
+    }
+
+    /// Highlight these (language, code) blocks on several threads, into
+    /// the cache, so rendering then finds them done. Highlighting is most
+    /// of a code-heavy page's first render; blocks are independent.
+    fn prepare(&self, blocks: Vec<(String, String)>) {
+        let todo: Vec<_> = blocks
+            .into_iter()
+            .filter(|(lang, code)| !self.cache.contains(lang, code))
+            .collect();
+        if todo.len() < PARALLEL_HIGHLIGHT_MIN {
+            return;
+        }
+        let threads = std::thread::available_parallelism()
+            .map_or(1, |n| n.get())
+            .min(todo.len());
+        if threads < 2 {
+            return;
+        }
+        let next = std::sync::atomic::AtomicUsize::new(0);
+        std::thread::scope(|scope| {
+            for _ in 0..threads {
+                scope.spawn(|| {
+                    loop {
+                        let i = next.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
+                        let Some((lang, code)) = todo.get(i) else {
+                            break;
+                        };
+                        self.highlight(lang, code);
+                    }
+                });
+            }
+        });
+    }
+}
+
 impl SyntaxHighlighterAdapter for CachedHighlighter {
     fn write_highlighted(
         &self,
         output: &mut dyn std::fmt::Write,
         highlight: &SyntaxHighlightMeta<'_>,
     ) -> std::fmt::Result {
-        let html = self.cache.get_or(highlight.lang, highlight.code, || {
-            let mut s = String::new();
-            let _ = self.inner.write_highlighted(&mut s, highlight);
-            s
-        });
-        output.write_str(&html)
+        output.write_str(&self.highlight(highlight.lang, highlight.code))
     }
 
     fn write_pre_tag(
@@ -515,11 +570,34 @@ impl Renderer {
         // Abbreviation definitions come out first (as blank lines).
         let abbrs = crate::abbr::extract(markdown);
         let source = abbrs.as_ref().map_or(markdown, |(text, _)| text.as_str());
-        let mut html = crate::github::finish(markdown_to_html_with_plugins(
-            source,
-            &self.options,
-            &plugins,
-        ));
+        // Parse, highlight the code blocks in parallel, then write the HTML
+        // (comrak's markdown_to_html_with_plugins, with a step between).
+        let arena = comrak::Arena::new();
+        let root = comrak::parse_document(&arena, source, &self.options);
+        let fences = &plugins.render.codefence_renderers;
+        let code: Vec<(String, String)> = root
+            .descendants()
+            .filter_map(|node| {
+                let data = node.data();
+                let comrak::nodes::NodeValue::CodeBlock(block) = &data.value else {
+                    return None;
+                };
+                // As comrak splits the info string (math and the fences
+                // drawn by adapters aren't highlighted).
+                let lang = block
+                    .info
+                    .split(|c: char| c.is_ascii_whitespace())
+                    .next()
+                    .unwrap_or("");
+                let drawn = !lang.is_empty() && fences.contains_key(lang);
+                let math = self.options.extension.math_code && lang == "math";
+                (!drawn && !math).then(|| (lang.to_string(), block.literal.clone()))
+            })
+            .collect();
+        self.highlighter.prepare(code);
+        let mut out = String::new();
+        let _ = comrak::format_html_with_plugins(root, &self.options, &mut out, &plugins);
+        let mut html = crate::github::finish(out);
         html = crate::codeblocks::finish(html, self.render.line_numbers);
         html = crate::embeds::media(html);
         if let Some(dir) = dir {
@@ -883,8 +961,9 @@ impl Renderer {
             let doc = page.doc.as_deref().map(escape_attr).unwrap_or_default();
             let _ = write!(
                 out,
-                "<script nonce=\"{nonce}\" data-close-on-exit=\"{}\" data-doc=\"{doc}\">\n{LIVE_JS}</script>\n",
-                page.close_on_exit
+                "<script nonce=\"{nonce}\" data-close-on-exit=\"{}\" data-doc=\"{doc}\" data-version=\"{}\">\n{LIVE_JS}</script>\n",
+                page.close_on_exit,
+                escape_attr(page.live_version.as_deref().unwrap_or(""))
             );
         }
         out.push_str("</body>\n</html>\n");
@@ -971,6 +1050,24 @@ mod tests {
     }
 
     #[test]
+    fn parallel_highlighting_matches_one_at_a_time() {
+        let blocks: Vec<String> = (0..12)
+            .map(|i| match i % 3 {
+                0 => format!("```rust\nfn f{i}() -> u32 {{ {i} }}\n```\n"),
+                1 => format!("```python\ndef f{i}():\n    return \"{i}\"\n```\n"),
+                _ => format!("```\nplain {i} <b>\n```\n"),
+            })
+            .collect();
+        // All at once: enough blocks to highlight on several threads.
+        let together = Renderer::new().render_body(&blocks.join("\n"));
+        for block in &blocks {
+            // One block each, in a new renderer: highlighted in place.
+            let alone = Renderer::new().render_body(block);
+            assert!(together.contains(alone.trim()), "{alone}");
+        }
+    }
+
+    #[test]
     fn highlights_code_with_classes() {
         let r = Renderer::new();
         let html = r.render_body("```rust\nfn main() {}\n```\n");
@@ -997,7 +1094,7 @@ mod tests {
             .and_then(|s| s.split('\'').next())
             .unwrap();
         assert!(page.contains(&format!(
-            "<script nonce=\"{nonce}\" data-close-on-exit=\"false\" data-doc=\"\">"
+            "<script nonce=\"{nonce}\" data-close-on-exit=\"false\" data-doc=\"\" data-version=\"\">"
         )));
     }
 
