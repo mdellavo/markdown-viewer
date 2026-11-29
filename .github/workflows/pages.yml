@@ -30,6 +30,7 @@ jobs:
           mkdir -p _site
           cp -R site/. _site/
           cp docs/screenshot-light.png docs/screenshot-dark.png docs/demo-light.gif docs/demo-dark.gif _site/
+          cp docs/platform-*.png _site/
       - uses: actions/configure-pages@v5
       - uses: actions/upload-pages-artifact@v4
         with:

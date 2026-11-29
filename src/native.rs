@@ -440,6 +440,7 @@ impl App {
             // it changes).
             if let Some(w) = self.window(id) {
                 w.window.set_theme(frame_theme(name));
+                self.menus.set_theme(&w.window, frame_theme(name));
             }
         } else if self.testing && msg.starts_with("{\"report\"") {
             // The window's system handle first, for screenshot scripts,
@@ -639,7 +640,7 @@ impl App {
         if self.testing && !self.shot {
             see_through(&window);
         }
-        self.menus.attach(&window);
+        self.menus.attach(&window, theme);
         let id = window.id();
         let origin = self.origin.clone().unwrap_or_default();
         let same_site = {
@@ -1083,14 +1084,18 @@ impl Menus {
         Self { menu, recent }
     }
 
-    /// Give a new window the menu bar (macOS has one for the app).
-    #[cfg_attr(target_os = "macos", allow(unused_variables))]
-    fn attach(&self, window: &Window) {
+    /// Give a new window the menu bar (macOS has one for the app), in
+    /// the window's theme.
+    #[cfg_attr(not(windows), allow(unused_variables))]
+    fn attach(&self, window: &Window, theme: Option<tao::window::Theme>) {
         #[cfg(windows)]
         {
             use tao::platform::windows::WindowExtWindows;
             // SAFETY: the window's own handle, and the menu outlives it.
-            let _ = unsafe { self.menu.init_for_hwnd(window.hwnd()) };
+            let _ = unsafe {
+                self.menu
+                    .init_for_hwnd_with_theme(window.hwnd(), menu_theme(theme))
+            };
         }
         #[cfg(target_os = "linux")]
         {
@@ -1099,6 +1104,32 @@ impl Menus {
                 .menu
                 .init_for_gtk_window(window.gtk_window(), window.default_vbox());
         }
+    }
+}
+
+impl Menus {
+    /// Windows draws the menu bar itself: light or dark with the page.
+    /// (macOS's is the system's; GTK's follows the window's theme.)
+    #[cfg_attr(not(windows), allow(unused_variables))]
+    fn set_theme(&self, window: &Window, theme: Option<tao::window::Theme>) {
+        #[cfg(windows)]
+        {
+            use tao::platform::windows::WindowExtWindows;
+            // SAFETY: the window's own handle, and the menu outlives it.
+            let _ = unsafe {
+                self.menu
+                    .set_theme_for_hwnd(window.hwnd(), menu_theme(theme))
+            };
+        }
+    }
+}
+
+#[cfg(windows)]
+fn menu_theme(theme: Option<tao::window::Theme>) -> muda::MenuTheme {
+    match theme {
+        Some(tao::window::Theme::Dark) => muda::MenuTheme::Dark,
+        Some(tao::window::Theme::Light) => muda::MenuTheme::Light,
+        _ => muda::MenuTheme::Auto,
     }
 }
 

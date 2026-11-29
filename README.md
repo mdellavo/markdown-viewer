@@ -20,6 +20,37 @@ live reload while you edit. A small, fast, offline alternative to
   <em>Edit in your editor; the page updates every time you save.</em>
 </p>
 
+<br>
+
+<table>
+  <tr>
+    <td width="33%" align="center">
+      <picture>
+        <source media="(prefers-color-scheme: dark)" srcset="docs/platform-macos-dark.png">
+        <img alt="markdown-viewer's own window on macOS, with its title bar and menus" src="docs/platform-macos-light.png">
+      </picture>
+      <br><sub>macOS</sub>
+    </td>
+    <td width="33%" align="center">
+      <picture>
+        <source media="(prefers-color-scheme: dark)" srcset="docs/platform-windows-dark.png">
+        <img alt="markdown-viewer's own window on Windows, with its title bar and menus" src="docs/platform-windows-light.png">
+      </picture>
+      <br><sub>Windows</sub>
+    </td>
+    <td width="33%" align="center">
+      <picture>
+        <source media="(prefers-color-scheme: dark)" srcset="docs/platform-linux-dark.png">
+        <img alt="markdown-viewer's own window on Linux, with its title bar and menus" src="docs/platform-linux-light.png">
+      </picture>
+      <br><sub>Linux</sub>
+    </td>
+  </tr>
+</table>
+<p align="center">
+  <em>Or in its own window, with menus, on macOS, Windows and Linux (<code>--native</code>).</em>
+</p>
+
 ## Quickstart
 
 ```sh

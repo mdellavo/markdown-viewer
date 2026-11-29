@@ -35,7 +35,10 @@ for theme in light dark; do
   printf '{"theme":"%s","sidebar":"contents","windows":{"":{"x":80,"y":80,"width":1280,"height":800,"at":1}}}' \
     "$theme" > "$work/state.json"
   : > "$work/err"
-  MARKDOWN_VIEWER_STATE="$work/state.json" MARKDOWN_VIEWER_CONFIG="$work/none.toml" \
+  # GTK's menu bar takes GTK's theme, which CI's virtual screen leaves light.
+  gtk_theme=${GTK_THEME:-}
+  if [ "$os" = linux ] && [ "$theme" = dark ]; then gtk_theme=Adwaita:dark; fi
+  GTK_THEME=$gtk_theme MARKDOWN_VIEWER_STATE="$work/state.json" MARKDOWN_VIEWER_CONFIG="$work/none.toml" \
     MARKDOWN_VIEWER_NATIVE_TEST=shot \
     "$bin" --native --watch docs/screenshot.md >/dev/null 2>"$work/err" </dev/null &
   pid=$!

@@ -172,3 +172,11 @@ footer img { vertical-align: -4px; margin-right: 4px; }
   gap: 20px;
 }
 @media (max-width: 640px) { .install { grid-template-columns: 1fr; } }
+
+/* Native windows on each platform */
+.platforms { padding-top: 8px; }
+.platforms .intro { margin: -12px 0 24px; }
+.platform-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(300px, 1fr)); gap: 24px; }
+.platform-grid figure { margin: 0; }
+.platform-grid img { display: block; width: 100%; height: auto; border-radius: 8px; box-shadow: var(--shadow); }
+.platform-grid figcaption { text-align: center; color: var(--muted); font-size: 14px; margin-top: 10px; }
