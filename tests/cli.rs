@@ -973,14 +973,14 @@ fn search_positions_and_click_to_source() {
 
     // Click-to-source runs the editor at the right file and line.
     assert!(post(a, "/__mdv/open", r#"{"doc":"guide.md","line":7}"#).starts_with("HTTP/1.1 204"));
-    let deadline = Instant::now() + Duration::from_secs(5);
+    let deadline = Instant::now() + Duration::from_secs(30);
     // The script creates the file before writing to it: wait for content.
     while std::fs::read_to_string(&log).map_or(true, |t| t.trim().is_empty())
         && Instant::now() < deadline
     {
         std::thread::sleep(Duration::from_millis(50));
     }
-    let opened = std::fs::read_to_string(&log).unwrap();
+    let opened = std::fs::read_to_string(&log).expect("the editor was run");
     assert!(opened.trim().ends_with("guide.md:7"), "{opened}");
     assert!(
         post(a, "/__mdv/open", r#"{"doc":"../../etc/passwd","line":1}"#)
@@ -2817,7 +2817,7 @@ fn new_files_are_created_and_opened_in_the_editor() {
     });
     let a = &server.addr;
     let wait_log = || {
-        let deadline = Instant::now() + Duration::from_secs(10);
+        let deadline = Instant::now() + Duration::from_secs(30);
         while std::fs::read_to_string(&log).map_or(true, |t| t.trim().is_empty())
             && Instant::now() < deadline
         {

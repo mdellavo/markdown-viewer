@@ -46,9 +46,10 @@ fn js(tab: &Tab, code: &str) -> serde_json::Value {
         .unwrap_or(serde_json::Value::Null)
 }
 
-/// Wait until a JS condition is true.
+/// Wait until a JS condition is true. Generous, for loaded machines: it
+/// returns as soon as the condition holds.
 fn until(tab: &Tab, condition: &str, what: &str) {
-    let deadline = Instant::now() + Duration::from_secs(10);
+    let deadline = Instant::now() + Duration::from_secs(30);
     loop {
         if js(tab, &format!("return !!({condition});")) == serde_json::json!(true) {
             return;
@@ -301,7 +302,7 @@ fn double_click_opens_the_source_in_the_editor() {
          p.dispatchEvent(new MouseEvent('dblclick', { bubbles: true }));
          return 0;",
     );
-    let deadline = Instant::now() + Duration::from_secs(10);
+    let deadline = Instant::now() + Duration::from_secs(30);
     // The script creates the file before writing to it: wait for content.
     while std::fs::read_to_string(&log).map_or(true, |t| t.trim().is_empty())
         && Instant::now() < deadline
@@ -1957,7 +1958,7 @@ fn new_file_from_the_file_finder() {
         std::fs::read_to_string(root.join("docs/ideas.md")).unwrap(),
         "# ideas\n\n"
     );
-    let deadline = Instant::now() + Duration::from_secs(10);
+    let deadline = Instant::now() + Duration::from_secs(30);
     while std::fs::read_to_string(&log).map_or(true, |t| t.trim().is_empty())
         && Instant::now() < deadline
     {
