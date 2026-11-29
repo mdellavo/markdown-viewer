@@ -16,6 +16,8 @@ and this project uses [Semantic Versioning](https://semver.org/).
 - The viewer stops within about 8 seconds of its last page closing, as
   intended, instead of up to 20: it noticed closed pages only every 15
   seconds.
+- A viewer whose page loaded and closed while the browser was still being
+  opened kept running until stopped by hand.
 
 ## [0.18.1] - 2026-11-29
 

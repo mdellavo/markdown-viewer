@@ -128,6 +128,8 @@ struct AppState {
     close_on_exit: Arc<AtomicBool>,
     /// Number of pages currently connected to an event stream.
     clients: Arc<watch::Sender<usize>>,
+    /// Whether a page has ever connected (see `ServerHandle::abandoned`).
+    seen_page: Arc<AtomicBool>,
     /// Claims by new launches reusing this viewer (see `Lifecycle`).
     lifecycle: Arc<Lifecycle>,
     /// Native mode: opens (or brings forward) a window for a page.
@@ -194,6 +196,7 @@ pub struct ServerHandle {
     closing: watch::Sender<bool>,
     close_on_exit: Arc<AtomicBool>,
     clients: watch::Receiver<usize>,
+    seen_page: Arc<AtomicBool>,
     lifecycle: Arc<Lifecycle>,
     windows: Arc<Mutex<Option<WindowOpener>>>,
 }
@@ -227,6 +230,12 @@ impl ServerHandle {
         // `grace`. A claim from a new launch (`Lifecycle`) extends it.
         let mut idle_since = tokio::time::Instant::now();
         let mut limit = first_connect;
+        // A page may have come and gone already (it loaded and closed
+        // while the browser was still being opened): don't wait for a
+        // first one, which would be forever.
+        if self.seen_page.load(Ordering::SeqCst) {
+            limit = Some(grace);
+        }
         loop {
             if *clients.borrow() > 0 {
                 if clients.wait_for(|n| *n == 0).await.is_err() {
@@ -273,7 +282,8 @@ impl ServerHandle {
 struct ClientGuard(Arc<watch::Sender<usize>>);
 
 impl ClientGuard {
-    fn new(clients: Arc<watch::Sender<usize>>) -> Self {
+    fn new(clients: Arc<watch::Sender<usize>>, seen: &AtomicBool) -> Self {
+        seen.store(true, Ordering::SeqCst);
         clients.send_modify(|n| *n += 1);
         Self(clients)
     }
@@ -304,12 +314,14 @@ impl Server {
         let (closing_tx, closing) = watch::channel(false);
         let close_on_exit = Arc::new(AtomicBool::new(false));
         let (clients_tx, clients_rx) = watch::channel(0usize);
+        let seen_page = Arc::new(AtomicBool::new(false));
         let lifecycle = Arc::new(Lifecycle::new());
         let windows: Arc<Mutex<Option<WindowOpener>>> = Arc::default();
         let handle = ServerHandle {
             closing: closing_tx,
             close_on_exit: close_on_exit.clone(),
             clients: clients_rx,
+            seen_page: seen_page.clone(),
             lifecycle: lifecycle.clone(),
             windows: windows.clone(),
         };
@@ -332,6 +344,7 @@ impl Server {
             closing,
             close_on_exit,
             clients: Arc::new(clients_tx),
+            seen_page,
             lifecycle,
             windows,
         };
@@ -577,7 +590,7 @@ async fn events(
         .filter(|closing| *closing)
         .map(|_| Ok(Event::default().event("close").data("bye")));
     // The guard lives as long as the stream, i.e. until the page goes away.
-    let guard = ClientGuard::new(state.clients.clone());
+    let guard = ClientGuard::new(state.clients.clone(), &state.seen_page);
     // `--goto` requests, for every page (a folder-mode page showing another
     // document navigates to it).
     let gotos = tokio_stream::wrappers::BroadcastStream::new(state.goto.subscribe())
@@ -1417,6 +1430,37 @@ pub fn file_title(path: &Path) -> String {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    fn handle_with(clients: watch::Receiver<usize>, seen: bool) -> ServerHandle {
+        ServerHandle {
+            closing: watch::channel(false).0,
+            close_on_exit: Arc::default(),
+            clients,
+            seen_page: Arc::new(AtomicBool::new(seen)),
+            lifecycle: Arc::new(Lifecycle::new()),
+            windows: Arc::default(),
+        }
+    }
+
+    /// A page that came and went before anyone watched (it loaded and
+    /// closed while the browser was being opened) still lets the viewer
+    /// stop; with no page ever, it waits for the first.
+    #[tokio::test]
+    async fn a_page_that_already_left_still_ends_the_wait() {
+        let (_tx, rx) = watch::channel(0usize);
+        let grace = Duration::from_millis(100);
+        let seen = handle_with(rx.clone(), true);
+        tokio::time::timeout(Duration::from_secs(2), seen.abandoned(grace, None))
+            .await
+            .expect("stops after the grace period");
+        let never = handle_with(rx, false);
+        assert!(
+            tokio::time::timeout(Duration::from_millis(500), never.abandoned(grace, None))
+                .await
+                .is_err(),
+            "keeps waiting for a first page"
+        );
+    }
 
     #[test]
     fn claims_hold_a_viewer_until_it_decides_to_stop() {
