@@ -142,9 +142,9 @@ struct Cli {
     #[arg(long, value_name = "NAME")]
     browser: Option<String>,
 
-    /// Open as a minimal app window with no tabs or address bar (default).
-    /// Chrome, Edge, Brave, Chromium and Vivaldi only; other browsers get
-    /// a new window.
+    /// Open as a minimal browser app window with no tabs or address bar
+    /// (the default where there are no native windows). Chrome, Edge,
+    /// Brave, Chromium and Vivaldi only; other browsers get a new window.
     #[arg(long, group = "open_as")]
     app: bool,
 
@@ -156,9 +156,10 @@ struct Cli {
     #[arg(long, group = "open_as")]
     tab: bool,
 
-    /// Open in the viewer's own window instead of a browser, with menus. It
-    /// remembers its size and place, and a file already open is brought
-    /// forward. (Linux: builds with the `native` feature.)
+    /// Open in the viewer's own window instead of a browser, with menus
+    /// (the default where this build and system have them). It remembers
+    /// its size and place, and a file already open is brought forward.
+    /// (Linux: builds with the `native` feature.)
     #[arg(long, group = "open_as")]
     native: bool,
 
@@ -368,7 +369,11 @@ impl Settings {
                         browser::Mode::App
                     }
                 },
-                mode => mode.unwrap_or_default(),
+                Some(mode) => mode,
+                // Unset: native windows where they work, quietly else
+                // the browser's app window.
+                None if native_unavailable().is_none() => browser::Mode::Native,
+                None => browser::Mode::App,
             }
         };
         let obsidian = if cli.obsidian {
@@ -1690,6 +1695,27 @@ fn dir_url(dir: &Path) -> String {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn pages_open_in_native_windows_by_default_where_they_can() {
+        let open = |args: &[&str], config: &str| {
+            let cli = Cli::parse_from([&["markdown-viewer", "--watch"], args].concat());
+            Settings::new(&cli, Config::parse(config).unwrap())
+                .unwrap()
+                .open
+        };
+        let default = if native_unavailable().is_none() {
+            browser::Mode::Native
+        } else {
+            browser::Mode::App
+        };
+        assert_eq!(open(&[], ""), default);
+        // Chosen in the settings file, or on the command line: as asked.
+        assert_eq!(open(&[], "open = \"app\""), browser::Mode::App);
+        assert_eq!(open(&[], "open = \"tab\""), browser::Mode::Tab);
+        assert_eq!(open(&["--window"], ""), browser::Mode::Window);
+        assert_eq!(open(&["--app"], "open = \"native\""), browser::Mode::App);
+    }
 
     #[test]
     fn watch_mode_stops_when_its_window_closes() {

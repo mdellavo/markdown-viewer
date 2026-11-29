@@ -34,8 +34,8 @@
     <h1>markdown-viewer</h1>
     <p class="tagline">Markdown with GitHub's look, live as you save.</p>
     <p class="lede">A small, fast, offline alternative to grip and Marked&nbsp;2. One command
-      renders a file or a whole folder and opens it in your browser or in a native
-      window. The page updates every time you save.</p>
+      renders a file or a whole folder and opens it in its own window or in
+      your browser. The page updates every time you save.</p>
     <div class="cta">
       <a class="btn primary" href="#install">Install</a>
       <a class="btn" href="https://github.com/mdellavo/markdown-viewer/releases">Releases</a>
@@ -149,7 +149,7 @@
       <article>
         <h3>Viewing</h3>
         <ul>
-          <li>Opens as a minimal app window, a browser window or tab, or a native window with menus</li>
+          <li>Opens in its own window with menus, or as a minimal browser app window, window or tab</li>
           <li>Folder mode with a file tree, filtering and full-text search</li>
           <li>Contents sidebar that follows your place as you read</li>
           <li>Double-click to jump to the line in your editor; <code>--goto</code> to follow your cursor</li>
@@ -246,7 +246,7 @@ cargo install --path .</code></pre>
     <h3 class="sub">Then try it</h3>
 <pre><code>markdown-viewer --watch README.md   # one file, live
 markdown-viewer                     # browse the current folder
-markdown-viewer --native notes.md   # in a native window
+markdown-viewer --app notes.md      # in your browser instead
 markdown-viewer https://github.com/mdellavo/markdown-viewer/blob/main/examples/example.md</code></pre>
   </div>
 </section>

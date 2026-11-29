@@ -328,10 +328,10 @@
     { key: "editor", label: "Editor", type: "text", placeholder: "e.g. code -g {file}:{line}", detected: "editor",
       help: "For double-click to edit." },
     { group: "Opening pages", note: "Used the next time markdown-viewer opens a page." },
-    { key: "open", label: "Open as", type: "select", def: "app",
-      options: [["app", "App window (no tabs or address bar)"], ["window", "New window"], ["tab", "Tab"]]
-        // The viewer's own windows, where this build has them.
-        .concat(build.native ? [["native", "The viewer's own window"]] : []) },
+    // The viewer's own windows, the default where this build has them.
+    { key: "open", label: "Open as", type: "select", def: build.native ? "native" : "app",
+      options: (build.native ? [["native", "The viewer's own window"]] : [])
+        .concat([["app", "Browser app window (no tabs or address bar)"], ["window", "New browser window"], ["tab", "Browser tab"]]) },
     { key: "browser", label: "Browser", type: "text", placeholder: "Default browser" },
     { key: "port", label: "Port", type: "number", placeholder: "Any free port" },
     { key: "exit_when_closed", label: "Stop the viewer when its window closes", type: "bool", def: true,

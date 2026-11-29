@@ -198,7 +198,9 @@ small viewer UI: toolbar, contents/files sidebar, keyboard shortcuts.
 - `editors/`: Zed tasks and key binding, and a dependency-free VS Code
   extension (tested with a stand-in `vscode` module:
   `node editors/vscode/test/extension.test.js`, also run in CI).
-- `src/native.rs`: native mode (`Mode::Native`), built where
+- `src/native.rs`: native mode (`Mode::Native`), the default open mode
+  when nothing chooses one and `native_unavailable` (main.rs) finds no
+  reason against it (quietly the browser's app window otherwise). Built where
   `cfg(mdv_native)` is set (build.rs: macOS and Windows always, Linux with
   the `native` feature, which needs WebKitGTK; wry, tao, muda and rfd are
   per-target dependencies in Cargo.toml). tao's event loop owns the main

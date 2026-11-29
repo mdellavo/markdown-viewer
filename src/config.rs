@@ -27,7 +27,8 @@ pub struct Config {
     pub style: Option<Style>,
     /// Extra stylesheet, applied after the built-in styles. `~/` is expanded.
     pub css: Option<PathBuf>,
-    /// How to open the page: "app", "window", "tab" or "native" (macOS).
+    /// How to open the page: "native" (the default where available),
+    /// "app", "window" or "tab".
     pub open: Option<String>,
     pub browser: Option<String>,
     pub port: Option<u16>,

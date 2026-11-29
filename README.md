@@ -263,9 +263,9 @@ cargo install markdown-viewer-rs     # build from source (see Building)
 
 **Viewing**
 
-- Opens as a minimal app window (no tabs or address bar), a new window, or a
-  tab, in your default browser or the one you choose, or in the viewer's
-  own windows with menus (`--native`; see
+- Opens in its own window with menus (on macOS and Windows, and Linux
+  builds with the `native` feature), or in your browser as a minimal app
+  window (no tabs or address bar), a new window or a tab (see
   [Opening the page](#opening-the-page)).
 - Quick to show: the page's text appears before diagram and chart
   libraries load; diagrams on screen are drawn first, and drawings are
@@ -443,10 +443,10 @@ markdown-viewer --version                # version, commit and build details
 | `--pdf <PATH>` | Write a PDF to `PATH` (needs a Chromium-based browser) |
 | `-p`, `--port <N>` | Port for `--watch` (default: any free port) |
 | `--browser <NAME>` | Open a specific browser, e.g. `"Google Chrome"` or `firefox` |
-| `--app` | Open as a minimal app window with no tabs or address bar (default) |
+| `--app` | Open as a minimal browser app window with no tabs or address bar (the default where there are no native windows) |
 | `--window` | Open in a normal new browser window |
 | `--tab` | Open in a tab of an existing window |
-| `--native` | Open in the viewer's own window, with menus, not a browser (see [Native windows](#native-windows)) |
+| `--native` | Open in the viewer's own window, with menus, not a browser (the default where available; see [Native windows](#native-windows)) |
 | `--no-open` | Don't open a browser |
 | `--theme <auto\|light\|dark>` | Colour theme (default: the one you last chose, else auto) |
 | `--style <github\|wide\|book\|compact>` | Page style (default: `github`) |
@@ -573,7 +573,7 @@ options still win for the current run, and the dialog says when one does.
 theme = "auto"          # auto, light or dark
 style = "book"          # github, wide, book or compact
 css = "~/notes.css"     # extra stylesheet
-open = "window"         # app, window, tab or native
+open = "window"         # native (the default where available), app, window or tab
 browser = "Firefox"
 port = 6419
 editor = "zed"          # or "code -g {file}:{line}"
@@ -596,13 +596,16 @@ Unknown keys are reported as errors, so typos don't go unnoticed. Set
 
 ### Opening the page
 
-By default the page opens as a minimal app window, with no tabs, address bar
-or toolbar, so the preview can sit next to your editor. It uses your default
+By default the page opens in markdown-viewer's own window (see
+[Native windows](#native-windows)) on macOS and Windows, and on Linux
+builds that have them. Elsewhere, or with `--app` or `open = "app"`, it
+opens as a minimal browser app window, with no tabs, address bar or
+toolbar, so the preview can sit next to your editor. It uses your default
 browser, or the one given with `--browser`. On Windows, `--browser` takes
 a name (`chrome`, `edge`, `brave`, `vivaldi`, `firefox`) or a path to the
 browser's `.exe`.
 
-| Browser | Default (`--app`) | `--window` |
+| Browser | `--app` | `--window` |
 |---|---|---|
 | Chrome, Edge, Brave, Chromium, Vivaldi | app window | new window |
 | Firefox, Opera, Safari | new window (no app mode) | new window |
@@ -627,9 +630,10 @@ already running.
 
 #### Native windows
 
-`--native` (or `open = "native"` in the settings file, or **Open as** in
-the settings dialog) shows pages in markdown-viewer's own windows instead
-of a browser. They use the system's web engine: WebKit on macOS, WebView2
+Pages open in markdown-viewer's own windows instead of a browser wherever
+they're available: the default, or `--native` (`open = "native"` in the
+settings file, or **Open as** in the settings dialog). Choose `app`,
+`window` or `tab` there to use your browser instead. They use the system's web engine: WebKit on macOS, WebView2
 on Windows (part of Windows 10 and 11) and WebKitGTK on Linux (see
 [Building](#native-windows-on-linux); the released Linux binaries don't
 have them).

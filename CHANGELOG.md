@@ -8,6 +8,11 @@ and this project uses [Semantic Versioning](https://semver.org/).
 
 ### Changed
 
+- Pages open in native windows by default on macOS and Windows (and Linux
+  builds with the `native` feature, when there's a display). Elsewhere, and
+  on Windows without WebView2, they open in the browser's app window as
+  before. `open = "app"` (or **Open as** in the settings dialog) keeps the
+  browser.
 - Native windows' title bars follow the page's light or dark theme, and
   on Windows so does the menu bar.
 
