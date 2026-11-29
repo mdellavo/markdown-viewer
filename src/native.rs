@@ -796,14 +796,19 @@ const REPORT_SCRIPT: &str = r#"
     window.mdvKey("s");
     setTimeout(function () {
       window.mdvKey("ArrowRight");
-      var animations = (document.getAnimations ? document.getAnimations() : []).filter(function (a) {
+      var running = (document.getAnimations ? document.getAnimations() : []).filter(function (a) {
         var t = a.effect && a.effect.target;
         return t && t.classList && t.classList.contains("mdv-slide-inner");
-      }).map(function (a) {
+      });
+      var animations = running.map(function (a) {
         return { duration: a.effect.getTiming().duration, state: a.playState };
       });
       var during = q(".mdv-slide-inner");
-      setTimeout(function () {
+      // Once they've ended (slow engines run late; at most 5 s), and the
+      // page has had a moment to remove the old slide.
+      var ended = Promise.all(running.map(function (a) { return a.finished.catch(function () {}); }));
+      var limit = new Promise(function (r) { setTimeout(r, 5000); });
+      Promise.race([ended, limit]).then(function () { return new Promise(function (r) { setTimeout(r, 300); }); }).then(function () {
         var bar = document.querySelector(".mdv-present-bar");
         var result = {
           transition: fm.getAttribute("data-mdv-transition"),
@@ -813,7 +818,7 @@ const REPORT_SCRIPT: &str = r#"
         };
         window.mdvKey("Escape");
         done(result);
-      }, 1000);
+      });
     }, 300);
   }
 })();

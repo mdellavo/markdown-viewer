@@ -8,7 +8,14 @@ and this project uses [Semantic Versioning](https://semver.org/).
 
 ### Changed
 
-- Native windows' title bars follow the page's light or dark theme.
+- Native windows' title bars follow the page's light or dark theme, and
+  on Windows so does the menu bar.
+
+### Fixed
+
+- The viewer stops within about 8 seconds of its last page closing, as
+  intended, instead of up to 20: it noticed closed pages only every 15
+  seconds.
 
 ## [0.18.1] - 2026-11-29
 

@@ -592,7 +592,10 @@ async fn events(
         event
     });
     Sse::new(stream)
-        .keep_alive(KeepAlive::new().interval(Duration::from_secs(15)))
+        // Often: a closed page is only noticed when something is written
+        // to it, and stopping 5 s after the last window closes needs that
+        // to happen soon (a few bytes on a local connection).
+        .keep_alive(KeepAlive::new().interval(Duration::from_secs(3)))
         .into_response()
 }
 
