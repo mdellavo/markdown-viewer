@@ -623,12 +623,15 @@ impl Renderer {
         if let Some((_, defs)) = &abbrs {
             html = crate::abbr::finish(&html, defs);
         }
-        if self.render.front_matter == FrontMatter::Table
-            && let Some((yaml, end)) = crate::frontmatter::extract(markdown)
-        {
+        if let Some((yaml, end)) = crate::frontmatter::extract(markdown) {
             html.insert_str(
                 0,
-                &crate::frontmatter::table(yaml, end, self.render.sourcepos),
+                &crate::frontmatter::block(
+                    yaml,
+                    end,
+                    self.render.sourcepos,
+                    self.render.front_matter == FrontMatter::Table,
+                ),
             );
         }
         html

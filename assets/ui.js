@@ -1282,7 +1282,7 @@
     updateStats();
     if (gitOn) refreshGitSoon();
     if (blameOn) loadBlame(false);
-    if (presenting()) { buildSlides(); showSlide(slideIndex); return; }
+    if (presenting()) { buildSlides(); showSlide(slideIndex, true); return; }
     var changed = e.detail && e.detail.changed;
     if (!changed) return;
     var r = changed.getBoundingClientRect();
@@ -1649,17 +1649,81 @@
     if (deck.requestFullscreen) deck.requestFullscreen().catch(function () {});
     showSlide(slideFor(blockAtTop()));
   }
-  function showSlide(i) {
+  // Transitions: the deck's front matter `transition:` (render.rs puts it
+  // on the front matter block), else a fade. The leaving slide stays in the
+  // same grid cell as the new one until its animation ends; a key press
+  // before then cuts it short.
+  var slideOut = null;
+  var SLIDE_FRAMES = {
+    fade: function () {
+      return { out: [{ opacity: 1 }, { opacity: 0 }], "in": [{ opacity: 0 }, { opacity: 1 }] };
+    },
+    slide: function (dir) {
+      var by = function (n) { return "translateX(calc(" + n + " * (100% + 6vw)))"; };
+      return {
+        out: [{ transform: "none" }, { transform: by(-dir) }],
+        "in": [{ transform: by(dir) }, { transform: "none" }],
+      };
+    },
+    zoom: function (dir) {
+      var big = "scale(1.08)", small = "scale(0.92)";
+      return {
+        out: [{ opacity: 1, transform: "none" }, { opacity: 0, transform: dir > 0 ? big : small }],
+        "in": [{ opacity: 0, transform: dir > 0 ? small : big }, { opacity: 1, transform: "none" }],
+      };
+    },
+  };
+  function slideTransition() {
+    var fm = body.querySelector(":scope > .mdv-front-matter[data-mdv-transition]");
+    var kind = fm ? fm.getAttribute("data-mdv-transition") : "fade";
+    if (window.matchMedia && window.matchMedia("(prefers-reduced-motion: reduce)").matches) return null;
+    return SLIDE_FRAMES[kind] ? kind : null;
+  }
+  // --mdv-slide-duration (ui.css; --css can change it), in milliseconds.
+  function slideDuration(page) {
+    var v = getComputedStyle(page).getPropertyValue("--mdv-slide-duration").trim();
+    var n = parseFloat(v);
+    if (!(n > 0)) return 0;
+    return /ms$/.test(v) ? n : /s$/.test(v) ? n * 1000 : n;
+  }
+  function settleSlide() {
+    if (!slideOut) return;
+    slideOut.anims.forEach(function (a) { a.cancel(); });
+    slideOut.old.remove();
+    slideOut.page.classList.remove("mdv-slide-moving");
+    slideOut = null;
+  }
+  // `still`: show it without a transition (live updates).
+  function showSlide(i, still) {
+    settleSlide();
+    var from = slideIndex;
     slideIndex = Math.max(0, Math.min(slides.length - 1, i));
     var page = deck.querySelector(".mdv-slide");
+    var old = page.querySelector(".mdv-slide-inner");
     var inner = el("div", { "class": "mdv-slide-inner" });
     slides[slideIndex].forEach(function (n) { inner.append(n.cloneNode(true)); });
-    page.replaceChildren(inner);
+    var kind = still || !old || from === slideIndex ? null : slideTransition();
+    var ms = kind && inner.animate ? slideDuration(page) : 0;
+    if (ms) {
+      old.inert = true;
+      old.setAttribute("aria-hidden", "true");
+      page.append(inner);
+      page.classList.add("mdv-slide-moving");
+      var frames = SLIDE_FRAMES[kind](slideIndex > from ? 1 : -1);
+      var opts = { duration: ms, easing: "ease-in-out" };
+      var leave = old.animate(frames.out, { duration: ms, easing: opts.easing, fill: "forwards" });
+      var state = { old: old, page: page, anims: [leave, inner.animate(frames["in"], opts)] };
+      leave.onfinish = function () { if (slideOut === state) settleSlide(); };
+      slideOut = state;
+    } else {
+      page.replaceChildren(inner);
+    }
     page.scrollTop = 0;
     deck.querySelector(".mdv-present-bar").textContent = (slideIndex + 1) + " / " + slides.length;
   }
   function stopPresenting() {
     if (document.fullscreenElement) document.exitFullscreen().catch(function () {});
+    slideOut = null;
     deck.remove();
     deck = null;
   }

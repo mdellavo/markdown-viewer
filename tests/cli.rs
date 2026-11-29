@@ -117,7 +117,10 @@ fn slides_example_renders() {
     );
     let html = String::from_utf8(out.stdout).unwrap();
     let body = &html[html.find("<article").unwrap()..html.find("</article>").unwrap()];
-    assert!(body.contains("class=\"mdv-front-matter\""), "front matter");
+    assert!(
+        body.contains("data-mdv-transition=\"slide\" class=\"mdv-front-matter\""),
+        "front matter, with the deck's transition"
+    );
     assert_eq!(body.matches("<hr").count(), 7, "slide rules");
     assert!(body.contains("<pre class=\"mermaid\">"), "diagram");
     assert!(body.contains("data-math-style=\"display\""), "math");

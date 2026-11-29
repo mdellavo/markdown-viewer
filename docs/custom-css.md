@@ -146,6 +146,13 @@ Hiding things:
 .markdown-body .mdv-front-matter { display: none; }  /* or front_matter = "hide" */
 ```
 
+Slide transitions in presentation mode (front matter `transition:`) last
+`--mdv-slide-duration`; `0s` turns them off:
+
+```css
+.markdown-body { --mdv-slide-duration: 400ms; }
+```
+
 ## Printing and PDFs
 
 `--pdf` and the browser's Print use print rules, so put changes for paper
@@ -170,7 +177,7 @@ in `@media print`. `@page` sets the paper size and margins.
 | `.mdv-line`, `.mdv-hl` | a line of a numbered or highlighted code block; a highlighted line |
 | `.mdv-toc`, `.mdv-toc > details > summary` | a `[TOC]` table of contents, and its "Contents" title |
 | `.mdv-toc li > details > summary` | a section in the contents that folds (it has sections under it) |
-| `.mdv-front-matter` | the front matter table |
+| `.mdv-front-matter` | the front matter table (`[data-mdv-transition]` names a deck's slide transition) |
 | `table.mdv-data`, `.mdv-data-note` | a CSV or TSV file's table, and the row count under it |
 | `div.mermaid` | a Mermaid diagram |
 | `.mdv-map`, `.mdv-map-grid`, `.mdv-map-area`, `.mdv-map-line`, `.mdv-map-point` | a map (GeoJSON, TopoJSON, GPX, KML, WKT), its grid, and its areas, lines and points |

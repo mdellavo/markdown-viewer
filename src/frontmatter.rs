@@ -26,19 +26,64 @@ pub fn extract(markdown: &str) -> Option<(&str, usize)> {
 /// line, of a sensible length).
 pub fn title(markdown: &str) -> Option<String> {
     let (yaml, _) = extract(markdown)?;
+    let text = string_value(yaml, "title")?;
+    let text = text.split_whitespace().collect::<Vec<_>>().join(" ");
+    (!text.is_empty() && text.chars().count() <= 200).then_some(text)
+}
+
+/// A top-level key's value (any case), if it's a string or number.
+fn string_value(yaml: &str, key: &str) -> Option<String> {
     let doc = YamlLoader::load_from_str(yaml).ok()?.into_iter().next()?;
     let Yaml::Hash(map) = doc else { return None };
     let value = map.iter().find_map(|(k, v)| match k {
-        Yaml::String(k) if k.eq_ignore_ascii_case("title") => Some(v),
+        Yaml::String(k) if k.eq_ignore_ascii_case(key) => Some(v),
         _ => None,
     })?;
-    let text = match value {
-        Yaml::String(s) | Yaml::Real(s) => s.clone(),
-        Yaml::Integer(i) => i.to_string(),
-        _ => return None,
+    match value {
+        Yaml::String(s) | Yaml::Real(s) => Some(s.clone()),
+        Yaml::Integer(i) => Some(i.to_string()),
+        _ => None,
+    }
+}
+
+/// The slide transitions a deck can ask for with `transition:`.
+pub const TRANSITIONS: &[&str] = &["fade", "slide", "zoom", "none"];
+
+/// The front matter's `transition:` for presentation mode, if it names
+/// one of TRANSITIONS.
+pub fn transition(yaml: &str) -> Option<&'static str> {
+    let value = string_value(yaml, "transition")?;
+    let value = value.trim();
+    TRANSITIONS
+        .iter()
+        .copied()
+        .find(|t| t.eq_ignore_ascii_case(value))
+}
+
+/// The front matter's block in the page: the table (if `show`), carrying
+/// the deck's `data-mdv-transition` for ui.js. Hidden front matter with a
+/// transition still leaves an empty, hidden block to carry it, so it
+/// follows live updates like any other block.
+pub fn block(yaml: &str, end_line: usize, sourcepos: bool, show: bool) -> String {
+    let mut html = if show {
+        table(yaml, end_line, sourcepos)
+    } else {
+        String::new()
     };
-    let text = text.split_whitespace().collect::<Vec<_>>().join(" ");
-    (!text.is_empty() && text.chars().count() <= 200).then_some(text)
+    if let Some(t) = transition(yaml) {
+        let attr = format!("data-mdv-transition=\"{t}\" ");
+        if html.is_empty() {
+            let pos = if sourcepos {
+                format!(" data-sourcepos=\"1:1-{end_line}:3\"")
+            } else {
+                String::new()
+            };
+            html = format!("<div class=\"mdv-front-matter\" hidden{pos}></div>\n");
+        }
+        // Every block starts `<div class=…`.
+        html.insert_str("<div ".len(), &attr);
+    }
+    html
 }
 
 /// `title` for a Markdown file, reading only its start, and remembered
@@ -193,6 +238,28 @@ mod tests {
         let html = table("title: [unclosed\n", 3, false);
         assert!(html.contains("mdv-front-matter-error"));
         assert!(html.contains("title: [unclosed"));
+    }
+
+    #[test]
+    fn transitions() {
+        let shown = block("title: X\ntransition: Slide\n", 4, true, true);
+        assert!(
+            shown.starts_with("<div data-mdv-transition=\"slide\" class=\"mdv-front-matter\""),
+            "{shown}"
+        );
+        assert!(shown.contains("<th>transition</th>"), "{shown}");
+        let hidden = block("transition: zoom\n", 3, true, false);
+        assert_eq!(
+            hidden,
+            "<div data-mdv-transition=\"zoom\" class=\"mdv-front-matter\" hidden \
+             data-sourcepos=\"1:1-3:3\"></div>\n"
+        );
+        assert_eq!(block("title: X\n", 3, false, false), "");
+        assert_eq!(transition("transition: spin\n"), None);
+        assert_eq!(transition("transition: [fade]\n"), None);
+        assert_eq!(transition("Transition: none\n"), Some("none"));
+        let plain = block("title: X\n", 3, false, true);
+        assert!(!plain.contains("data-mdv-transition"), "{plain}");
     }
 
     #[test]
