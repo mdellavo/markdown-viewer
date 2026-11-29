@@ -118,7 +118,7 @@ fn slides_example_renders() {
     let html = String::from_utf8(out.stdout).unwrap();
     let body = &html[html.find("<article").unwrap()..html.find("</article>").unwrap()];
     assert!(
-        body.contains("data-mdv-transition=\"slide\" class=\"mdv-front-matter\""),
+        body.contains("data-mdv-transition=\"fade\" class=\"mdv-front-matter\""),
         "front matter, with the deck's transition"
     );
     assert_eq!(body.matches("<hr").count(), 7, "slide rules");
@@ -2990,7 +2990,7 @@ fn native_windows_show_pages_in_the_system_web_engine() {
     let shown = report("the slides window");
     assert!(shown["errors"].as_array().unwrap().is_empty(), "{shown}");
     let slides = &shown["slides"];
-    assert_eq!(slides["transition"], "slide", "{shown}");
+    assert_eq!(slides["transition"], "fade", "{shown}");
     assert!(
         slides["bar"].as_str().unwrap().starts_with("2 / "),
         "{shown}"

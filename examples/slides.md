@@ -1,7 +1,7 @@
 ---
 title: Slides with markdown-viewer
 description: A deck written in plain Markdown. Press s to present.
-transition: slide
+transition: fade
 ---
 
 <p align="center"><img src="images/logo.svg" alt="Markdown logo" width="160"></p>
@@ -39,8 +39,8 @@ Press <kbd>s</kbd> to present, <kbd>Esc</kbd> to stop.
 | <kbd>t</kbd> | Switch theme |
 | <kbd>Esc</kbd> <kbd>s</kbd> <kbd>q</kbd> | Stop presenting |
 
-Slides fade into each other. This deck's front matter asks for
-`transition: slide` instead; `zoom` and `none` work too.
+Slides fade into each other: this deck's front matter says
+`transition: fade`, the default. `slide`, `zoom` and `none` work too.
 
 Or click: the right of the screen goes forward, the left third goes back.
 
