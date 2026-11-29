@@ -51,6 +51,7 @@ hide\:"Leave it out"))' \
 '(--keep-running)--exit-when-closed[With --watch\: exit once the page has been closed, even with --no-open (used by the Finder integration). Without --no-open, this is the default]' \
 '--keep-running[With --watch\: keep serving after the window is closed (until Ctrl-C)]' \
 '--background[Internal\: this is the background viewer started for a page opened without --watch (see \`launch_in_background\`)]' \
+'--tray[A menu bar (macOS) or tray icon listing the running viewers, to bring one forward or stop it. Runs until quit from its menu; add it to your login items to have it always]' \
 '--number-headings[Number headings (1, 1.1, 1.2, …)]' \
 '--line-numbers[Number the lines of every code block (or per block, with \`showLineNumbers\` in its info string)]' \
 '--obsidian[Obsidian notes\: \[\[wiki links\]\], !\[\[embeds\]\], callouts, ==highlights== and %%comments%%. On by default inside a vault (a .obsidian folder)]' \
@@ -60,6 +61,8 @@ hide\:"Leave it out"))' \
 '--uninstall-finder[macOS\: remove the Finder integration]' \
 '--install-desktop[Linux\: add "Markdown Viewer" to your desktop'\''s applications, for Open With on Markdown, CSV and TSV files (current user only)]' \
 '--uninstall-desktop[Linux\: remove the desktop integration]' \
+'--install-explorer[Windows\: add "Markdown Viewer" to Explorer'\''s Open With for Markdown, CSV and TSV files (current user only)]' \
+'--uninstall-explorer[Windows\: remove the Explorer integration]' \
 '-h[Print help (see more with '\''--help'\'')]' \
 '--help[Print help (see more with '\''--help'\'')]' \
 '-V[Print version]' \

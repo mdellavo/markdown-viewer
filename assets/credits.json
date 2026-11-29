@@ -13,6 +13,12 @@
       "version": "0.8.9"
     },
     {
+      "license": "MIT",
+      "name": "block2",
+      "url": "https://github.com/madsmtm/objc2",
+      "version": "0.6.2"
+    },
+    {
       "license": "MIT OR Apache-2.0",
       "name": "clap",
       "url": "https://github.com/clap-rs/clap",
@@ -104,6 +110,12 @@
     },
     {
       "license": "MIT OR Apache-2.0",
+      "name": "png",
+      "url": "https://github.com/image-rs/image-png",
+      "version": "0.18.1"
+    },
+    {
+      "license": "MIT OR Apache-2.0",
       "name": "qrcode",
       "url": "https://github.com/kennytm/qrcode-rust",
       "version": "0.15.0"
@@ -182,9 +194,27 @@
     },
     {
       "license": "MIT OR Apache-2.0",
+      "name": "tray-icon",
+      "url": "https://github.com/tauri-apps/tray-icon",
+      "version": "0.27.0"
+    },
+    {
+      "license": "MIT OR Apache-2.0",
       "name": "url",
       "url": "https://github.com/servo/rust-url",
       "version": "2.5.9"
+    },
+    {
+      "license": "MIT",
+      "name": "webview2-com",
+      "url": "https://github.com/wravery/webview2-rs",
+      "version": "0.39.1"
+    },
+    {
+      "license": "MIT OR Apache-2.0",
+      "name": "windows",
+      "url": "https://github.com/microsoft/windows-rs",
+      "version": "0.62.2"
     },
     {
       "license": "MIT OR Apache-2.0",
@@ -211,5 +241,5 @@
       "version": "0.13.2"
     }
   ],
-  "total": 429
+  "total": 430
 }

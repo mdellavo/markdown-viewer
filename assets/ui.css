@@ -428,3 +428,25 @@ html.mdv-sidebar-open .mdv-sidebar { transform: none; box-shadow: 0 0 24px rgba(
 .markdown-body .mdv-recent-remove:hover { background: var(--bgColor-neutral-muted); color: var(--fgColor-danger); }
 @media (hover: none) { .markdown-body .mdv-recent-remove, .mdv-ui .mdv-recent-row .mdv-recent-remove { opacity: 1; } }
 .mdv-panel a.mdv-hit.mdv-current .mdv-hit-file { color: var(--fgColor-default); font-weight: 600; }
+
+/* Find in the page (native windows' Edit > Find) */
+.mdv-find {
+  position: fixed; top: 52px; right: 16px; z-index: 25; display: flex; align-items: center; gap: 4px;
+  padding: 6px; border: 1px solid var(--borderColor-default); border-radius: 8px;
+  background: var(--bgColor-default); box-shadow: 0 4px 16px rgba(0, 0, 0, .15);
+}
+.mdv-find[hidden] { display: none; }
+.mdv-find input {
+  width: 200px; padding: 4px 8px; font: inherit; font-size: 14px; color: inherit;
+  border: 1px solid var(--borderColor-default); border-radius: 6px; background: var(--bgColor-default);
+}
+.mdv-find.mdv-find-none input { border-color: var(--fgColor-danger); }
+.mdv-find-count { min-width: 64px; font-size: 12px; color: var(--fgColor-muted); text-align: center; }
+.mdv-find button {
+  display: flex; padding: 4px 7px; border: 0; border-radius: 6px; background: none; color: var(--fgColor-muted);
+  cursor: pointer; font: inherit; line-height: 16px;
+}
+.mdv-find button:hover { background: var(--bgColor-neutral-muted); color: var(--fgColor-default); }
+.mdv-find button svg { width: 16px; height: 16px; fill: currentColor; }
+::highlight(mdv-find) { background-color: #fff8c5; color: #1f2328; }
+::highlight(mdv-find-current) { background-color: #ff9632; color: #1f2328; }

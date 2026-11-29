@@ -181,7 +181,7 @@
         <ul>
           <li><code>-o page.html</code>: one self-contained file, diagrams and math included</li>
           <li><code>-o site/</code>: a static site for a whole folder, ready for GitHub Pages</li>
-          <li><code>--pdf</code> through Chrome, Edge or Chromium, with a clean print layout</li>
+          <li><code>--pdf</code> through Chrome, Edge or Chromium, or the system's web engine without them</li>
           <li><code>--check-links</code> for files, anchors and wiki links (web links with <code>--online</code>)</li>
           <li><code>--lint</code> for common Markdown mistakes</li>
         </ul>
@@ -243,7 +243,7 @@ cargo install markdown-viewer-rs    # from source</code></pre>
       </article>
       <article>
         <h3>From source</h3>
-        <p>Needs Rust 1.91 or newer (<a href="https://rustup.rs/">rustup</a>).</p>
+        <p>Needs Rust 1.92 or newer (<a href="https://rustup.rs/">rustup</a>).</p>
         <pre><code>git clone https://github.com/mdellavo/markdown-viewer
 cd markdown-viewer
 cargo install --path .</code></pre>
@@ -271,7 +271,7 @@ markdown-viewer https://github.com/mdellavo/markdown-viewer/blob/main/examples/e
       <tbody>
         <tr><td>macOS</td><td>WebKit</td><td>Nothing: part of macOS, built into every binary</td></tr>
         <tr><td>Windows</td><td>WebView2</td><td>Nothing: part of Windows 10 and 11, built into every binary</td></tr>
-        <tr><td>Linux</td><td>WebKitGTK 4.1</td><td>Build with the <code>native</code> feature (the released Linux binaries and packages leave it out, so they run without these libraries)</td></tr>
+        <tr><td>Linux</td><td>WebKitGTK 4.1</td><td>The <code>markdown-viewer-native</code> <code>.deb</code> (or archive), or build with the <code>native</code> feature. The plain packages leave it out, so they run without these libraries.</td></tr>
       </tbody>
     </table>
 <pre><code><span class="c"># Linux: install WebKitGTK and GTK 3, then build with native windows</span>
@@ -287,7 +287,7 @@ cargo install markdown-viewer-rs --features native</code></pre>
     <table>
       <thead><tr><th>Feature</th><th>Uses</th></tr></thead>
       <tbody>
-        <tr><td><code>--pdf</code> export</td><td>Chrome, Chromium, Edge, Brave or Vivaldi</td></tr>
+        <tr><td><code>--pdf</code> export</td><td>Chrome, Chromium, Edge, Brave or Vivaldi (else the system's web engine, where there are native windows)</td></tr>
         <tr><td>Git changes, blame, <code>--diff</code>, "last changed" footer</td><td><code>git</code></td></tr>
         <tr><td>Opening web addresses, <code>--check-links --online</code></td><td><code>curl</code></td></tr>
         <tr><td><code>```dot</code> blocks</td><td><a href="https://graphviz.org">Graphviz</a></td></tr>
@@ -299,7 +299,7 @@ cargo install markdown-viewer-rs --features native</code></pre>
       missing shows its source and says what to install.</p>
 
     <h3 class="sub">Building</h3>
-    <p class="note">Rust 1.91 or newer. On Windows, rustup also needs Visual Studio's C++ build
+    <p class="note">Rust 1.92 or newer. On Windows, rustup also needs Visual Studio's C++ build
       tools (it offers to install them). Nothing else, except WebKitGTK for native windows on Linux.</p>
   </div>
 </section>

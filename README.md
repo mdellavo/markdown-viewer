@@ -87,6 +87,11 @@ sudo apt install ./markdown-viewer_*_amd64.deb      # Debian, Ubuntu
 sudo dnf install ./markdown-viewer-*.x86_64.rpm     # Fedora, RHEL
 ```
 
+For [native windows](#native-windows) on Debian and Ubuntu, install
+`markdown-viewer-native` instead (it replaces `markdown-viewer`, and brings
+in WebKitGTK): `sudo apt install ./markdown-viewer-native_*_amd64.deb`. The
+`markdown-viewer-native-<target>.tar.gz` archives are the same build.
+
 On Windows, with [Scoop](https://scoop.sh) (x64 and ARM64):
 
 ```powershell
@@ -386,7 +391,9 @@ cargo install markdown-viewer-rs     # build from source (see Building)
   from disk.
 - `--pdf` writes a PDF using Chrome, Chromium, Edge, Brave or Vivaldi, with
   diagrams and math rendered, in light colours, and without page breaks
-  inside code blocks, tables or diagrams.
+  inside code blocks, tables or diagrams. Without one of those, builds with
+  native windows print through the system's web engine instead (WebKit,
+  WebView2 or WebKitGTK).
 - Printing from the browser uses the same print layout.
 
 **Finder (macOS)**
@@ -440,7 +447,7 @@ markdown-viewer --version                # version, commit and build details
 |---|---|
 | `-w`, `--watch` | Serve on `127.0.0.1` and reload the page when the file changes |
 | `-o`, `--output <PATH>` | Write HTML to `PATH` (`-` for stdout) instead of opening it; for a folder, a static site into the folder `PATH` |
-| `--pdf <PATH>` | Write a PDF to `PATH` (needs a Chromium-based browser) |
+| `--pdf <PATH>` | Write a PDF to `PATH` (with a Chromium-based browser, else the system's web engine where there are native windows) |
 | `-p`, `--port <N>` | Port for `--watch` (default: any free port) |
 | `--browser <NAME>` | Open a specific browser, e.g. `"Google Chrome"` or `firefox` |
 | `--app` | Open as a minimal browser app window with no tabs or address bar (the default where there are no native windows) |
@@ -470,6 +477,9 @@ markdown-viewer --version                # version, commit and build details
 | `--uninstall-finder` | macOS: remove the Finder integration |
 | `--install-desktop` | Linux: add the desktop integration for your user |
 | `--uninstall-desktop` | Linux: remove the desktop integration |
+| `--install-explorer` | Windows: add Markdown Viewer to Explorer's Open With for your user |
+| `--uninstall-explorer` | Windows: remove the Explorer integration |
+| `--tray` | A menu bar or tray icon listing the running viewers, to show or stop them |
 
 Exit status: 0 on success, 1 when `--lint` or `--check-links` found
 problems, and 2 for errors (a file that can't be read, bad options). Errors
@@ -587,6 +597,7 @@ lint_ignore = ["multiple-h1", "duplicate-heading"]   # --lint rules to skip
 recent = false          # don't remember opened files for the Recent page
 word_count = false      # hide the word count and reading time (w toggles it)
 exit_when_closed = false  # keep serving after the window closes (until Ctrl-C)
+native_tabs = true      # macOS: open native windows as tabs of one window
 source_highlighting = false  # show the source view (v) without highlighting
 last_updated = false    # no "Last updated … / Edit" footer
 ```
@@ -634,9 +645,9 @@ Pages open in markdown-viewer's own windows instead of a browser wherever
 they're available: the default, or `--native` (`open = "native"` in the
 settings file, or **Open as** in the settings dialog). Choose `app`,
 `window` or `tab` there to use your browser instead. They use the system's web engine: WebKit on macOS, WebView2
-on Windows (part of Windows 10 and 11) and WebKitGTK on Linux (see
-[Building](#native-windows-on-linux); the released Linux binaries don't
-have them).
+on Windows (part of Windows 10 and 11) and WebKitGTK on Linux (the
+`markdown-viewer-native` packages, or see
+[Building](#native-windows-on-linux)).
 
 - Each window reopens at the size and place it had for that file (or where
   the last one was), and new windows cascade from the newest.
@@ -652,6 +663,14 @@ have them).
   browser; quitting (⌘Q, or Ctrl+Q), Ctrl-C or `kill` stop it straight
   away, cleanly. With `--keep-running` it stays in the Dock with no
   windows; click its icon to show the page again.
+- Quitting with windows open remembers them: the next viewer for that
+  folder reopens them, at the pages they showed.
+- **Window > Keep on Top** keeps a window above the others (remembered per
+  file), for a preview beside your editor.
+- On macOS, windows can be tabs of one window: **Window > Merge All
+  Windows**, or `native_tabs = true` in the settings file (**Open the
+  viewer's windows as tabs** in the dialog) to open them that way. The
+  Dock icon's menu lists your recent files.
 
 The menus (on the menu bar on macOS, on each window elsewhere; ⌘ is Ctrl
 on Linux and Windows):
@@ -659,16 +678,23 @@ on Linux and Windows):
 | Menu | Items |
 | --- | --- |
 | File | Open… (⌘O), Open Folder… (⇧⌘O), Open Recent (the Recent list), Export HTML… (⇧⌘E), Export PDF…, Print… (⌘P), Close Window (⌘W) |
-| Edit | Undo, Redo, Cut, Copy, Paste, Select All, Find… (⌘F, the file and text search) |
+| Edit | Undo, Redo, Cut, Copy, Paste, Select All, Find… (⌘F, in the page), Find Next (⌘G), Find Previous (⇧⌘G), Search Files… (⌥⌘F, the folder's file and text search) |
 | View | Next Theme (⇧⌘T), Markdown Source (⌘U), Contents (⇧⌘C), Files (⇧⌘F), Zoom In, Zoom Out, Actual Size (⌘=, ⌘−, ⌘0), Present (⇧⌘P), Full Screen (macOS) |
 | Go | Back (⌘[), Forward (⌘]), Reload (⌘R) |
-| Window | Minimize, Zoom (and Bring All to Front on macOS) |
+| Window | Minimize, Zoom, Keep on Top (⌥⌘T), and on macOS Bring All to Front and the tab items |
 | Help | Keyboard Shortcuts (⌘/), the website, About |
 
 Settings… (⌘,) is in the app menu on macOS and in File elsewhere. Files
 outside the folder being served (from Open…, Open Recent or dropped) open
 in another viewer, and Export runs `markdown-viewer FILE -o` or `--pdf`
-(which needs Chrome, Edge or Chromium) where you choose.
+where you choose.
+
+`markdown-viewer --tray` adds a menu bar icon (macOS) or tray icon
+(Windows, Linux) listing the running viewers, native or in a browser, to
+bring one forward or stop it (**Stop All** stops them all). It opens no
+windows of its own and runs until you quit it from its menu, so it can be
+a login item. On Linux it needs a desktop with tray icons
+(AppIndicator), as GNOME's extension or KDE provide.
 
 Pages are the same pages, served the same way, so everything else works as
 in a browser. The Finder app and the Linux `.desktop` entry follow the
@@ -794,7 +820,7 @@ following the cursor in VS Code.
 
 ## Building
 
-You need Rust 1.91 or newer. Install it with [rustup](https://rustup.rs/), or
+You need Rust 1.92 or newer. Install it with [rustup](https://rustup.rs/), or
 run `rustup update` to upgrade. No other tools or system libraries are needed:
 the stylesheets, fonts, icons, KaTeX and mermaid.js are built into the binary.
 On Windows, rustup also needs Visual Studio's C++ build tools (it offers to
@@ -823,8 +849,9 @@ cargo run -- --watch examples/example.md
 
 [Native windows](#native-windows) are built in on macOS and Windows. On
 Linux they need WebKitGTK 4.1 and GTK 3, so they're the `native` feature,
-off by default (the released binaries and packages don't have them, and so
-run without those libraries):
+off by default: the plain binaries and packages run without those
+libraries, and the `markdown-viewer-native` ones have native windows. To
+build it yourself:
 
 ```sh
 sudo apt install libwebkit2gtk-4.1-dev libgtk-3-dev   # Debian, Ubuntu
@@ -976,7 +1003,8 @@ keyboard shortcuts.
 **Outputs.** The same rendered page goes to one of four places:
 
 - a self-contained HTML file, with the libraries inlined (`-o`);
-- a PDF, printed by a headless Chrome-family browser (`--pdf`);
+- a PDF, printed by a headless Chrome-family browser, or the system's web
+  engine without one (`--pdf`);
 - a static site, one page per file with links rewritten (`-o` for a
   folder);
 - a local web server, which is how pages are normally viewed.
@@ -1174,7 +1202,11 @@ the Markdown itself with the same highlighter.
 - **GitHub references:** only change links on the page; nothing is fetched
   from GitHub.
 - **PDF export:** runs the browser headless with a throwaway profile, so it
-  never touches your own browser profile.
+  never touches your own browser profile. Without a browser, the page is
+  served from 127.0.0.1 for the time it takes to print it (only its own
+  folder's files), to a window you don't see.
+- **Stopping viewers:** `--tray` stops a viewer by asking it to, with the
+  same custom header other websites can't send.
 
 ## Todo
 
@@ -1208,7 +1240,8 @@ the Markdown itself with the same highlighter.
   the folder, from `--check-links`.
 - [ ] Open a random note (Obsidian's "random note"), for rediscovering a
   vault.
-- [ ] Reopen last session: the files you had open, at the same places.
+- [ ] Reopen last session: the files you had open, at the same places and
+  scroll positions.
 - [ ] Note hierarchies from dotted names (`project.ideas.md`) shown as a
   tree, and placeholder notes for links to notes not written yet (as in
   Dendron and Foam).
@@ -1357,6 +1390,11 @@ the Markdown itself with the same highlighter.
 - [ ] Proofing: highlight doubled words, passive voice and your own list
   of words to watch for.
 - [ ] Optionally dim bright images and screenshots in dark themes.
+- [ ] Accessibility: a skip link and visible focus for keyboard users, and
+  diagrams described by their source (Mermaid's `accTitle`, chart titles)
+  for screen readers.
+- [ ] The viewer's own text (toolbar, help, settings) translated, following
+  the system language.
 
 **Speed**
 
@@ -1395,7 +1433,8 @@ the Markdown itself with the same highlighter.
 - [ ] A print-all page: a folder joined into one document, in the order
   of a `SUMMARY.md` (as in mdBook) or the file names, to print or save as
   one PDF.
-- [ ] Export from the viewer: a toolbar menu for PDF, HTML or rich text.
+- [ ] Export from the browser page too: a toolbar menu for PDF, HTML or
+  rich text (native windows have File > Export).
 - [ ] `-o` with local images, video and audio embedded too (today they're
   linked), so the page can be emailed as one attachment.
 - [ ] Export to plain GitHub Markdown: wiki links, embeds and includes
@@ -1433,17 +1472,27 @@ the Markdown itself with the same highlighter.
 - [ ] `--no-config`: ignore the settings file, so scripts and CI get the
   same output on every machine.
 - [ ] Reload the settings file on SIGHUP, as servers do.
+- [ ] Live standard input: keep reading after the first document, each
+  NUL-separated one replacing the page (`some-generator | markdown-viewer`).
+- [ ] `--size 1200x800` and `--at X,Y` for where a new window opens.
+
+**Native windows**
+
+- [ ] Tabs on Windows and Linux: a tab bar holding several pages in one
+  window (macOS has its own tabs).
+- [ ] One app for every folder: a native viewer that serves windows for
+  several folders, so a real macOS app bundle (signed and notarized) can
+  replace the Finder droplet and Finder, Open With and the Dock all show
+  the same app.
+- [ ] `--pdf` through WebKit for very large pages: the feature tour
+  (`examples/example.md`) stalls in WebKit on macOS, so it's printed
+  through Chrome there for now.
+- [ ] An `.rpm` with native windows, beside the `.deb`.
 
 **Platform and packaging**
 
 - [ ] Quick Look on macOS: press space on a `.md` file in Finder, and a
   preview handler for Windows Explorer.
-- [ ] Native windows, next steps: a Dock menu on macOS (Open Recent
-  there), native windows in the released Linux packages (they'd then
-  depend on WebKitGTK), a signed and notarized macOS app, and window icons
-  on Linux and Windows.
-- [ ] Optionally gather pages as tabs in one window (`open = "tabs"`),
-  keeping the tab-less app window as the default.
 - [ ] A browser per file type or folder in the settings file, and a
   toolbar button to open the page in your everyday browser.
 - [ ] The VS Code extension on the Marketplace and Open VSX.

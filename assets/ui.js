@@ -332,6 +332,9 @@
     { key: "open", label: "Open as", type: "select", def: build.native ? "native" : "app",
       options: (build.native ? [["native", "The viewer's own window"]] : [])
         .concat([["app", "Browser app window (no tabs or address bar)"], ["window", "New browser window"], ["tab", "Browser tab"]]) },
+    // macOS gathers windows as tabs (Window > Merge All Windows does it too).
+    build.native && /Macintosh|Mac OS X/.test(navigator.userAgent) ?
+      { key: "native_tabs", label: "Open the viewer's windows as tabs", type: "bool", def: false } : null,
     { key: "browser", label: "Browser", type: "text", placeholder: "Default browser" },
     { key: "port", label: "Port", type: "number", placeholder: "Any free port" },
     { key: "exit_when_closed", label: "Stop the viewer when its window closes", type: "bool", def: true,
@@ -339,7 +342,7 @@
     { group: "Other" },
     { key: "recent", label: "Remember opened files (the Recent page)", type: "bool", def: true },
     { key: "lint_ignore", label: "--lint rules to skip", type: "rules" },
-  ];
+  ].filter(Boolean);
   var settingsOverlay = el("div", { "class": "mdv-ui mdv-overlay", hidden: "" });
   var settingsBox = el("div", { "class": "mdv-help mdv-settings", role: "dialog", "aria-label": "Settings" });
   settingsOverlay.append(settingsBox);
@@ -468,7 +471,8 @@
         saved = next;
         status.textContent = overridden ? "Saved (a command-line option wins for now)"
           : f.key === "open" || f.key === "browser" || f.key === "port" || f.key === "recent" ||
-            f.key === "lint_ignore" || f.key === "exit_when_closed" || f.key === "obsidian"
+            f.key === "lint_ignore" || f.key === "exit_when_closed" || f.key === "obsidian" ||
+            f.key === "native_tabs"
             ? "Saved, for next time" : "Saved";
         if (f.key === "theme") applyTheme(next || "auto");
         if (f.key === "word_count") showWordCount(next !== false);
@@ -1282,6 +1286,111 @@
     if (presenting() && presentKey(key)) return true;
     return runKey(key);
   };
+
+  // ---- Find in the page (the native windows' Edit > Find, ⌘F) ------------
+  // Matches in the text shown (the page, or the source view), all marked
+  // with the CSS Custom Highlight API where there is one, the current one
+  // selected and scrolled to. Browsers have their own find; this is for the
+  // viewer's windows, whose engines don't show one.
+  var findBar = el("div", { "class": "mdv-find mdv-ui", role: "search", hidden: "" });
+  var findInput = el("input", { type: "search", placeholder: "Find in page", "aria-label": "Find in page", spellcheck: "false" });
+  var findCount = el("span", { "class": "mdv-find-count", "aria-live": "polite" });
+  var findPrevBtn = el("button", { type: "button", title: "Previous (Shift-Enter)", "aria-label": "Previous match" });
+  findPrevBtn.textContent = "↑";
+  var findNextBtn = el("button", { type: "button", title: "Next (Enter)", "aria-label": "Next match" });
+  findNextBtn.textContent = "↓";
+  var findCloseBtn = el("button", { type: "button", title: "Close (Esc)", "aria-label": "Close" }, icon("x"));
+  findBar.append(findInput, findCount, findPrevBtn, findNextBtn, findCloseBtn);
+  document.body.append(findBar);
+  var findHits = [], findAt = -1, findTimer = 0;
+  var canHighlight = !!(window.CSS && CSS.highlights && window.Highlight);
+  function findScope() {
+    return sourceShown() && sourceView ? sourceView : body;
+  }
+  function findSearch() {
+    findHits = [];
+    var q = findInput.value.toLowerCase();
+    if (q) {
+      var walker = document.createTreeWalker(findScope(), NodeFilter.SHOW_TEXT, {
+        acceptNode: function (n) {
+          var p = n.parentElement;
+          return p && !p.closest(".mdv-ui, script, style") ? NodeFilter.FILTER_ACCEPT : NodeFilter.FILTER_REJECT;
+        },
+      });
+      for (var n = walker.nextNode(); n; n = walker.nextNode()) {
+        var text = n.nodeValue.toLowerCase();
+        for (var i = text.indexOf(q); i !== -1; i = text.indexOf(q, i + q.length)) {
+          var r = document.createRange();
+          r.setStart(n, i);
+          r.setEnd(n, i + q.length);
+          findHits.push(r);
+        }
+      }
+    }
+    findAt = findHits.length ? 0 : -1;
+    findShow();
+  }
+  function findShow() {
+    findCount.textContent = !findInput.value ? "" :
+      findHits.length ? (findAt + 1) + " of " + findHits.length : "No matches";
+    findBar.classList.toggle("mdv-find-none", !!findInput.value && !findHits.length);
+    if (canHighlight) {
+      var all = new Highlight();
+      findHits.forEach(function (r) { all.add(r); });
+      CSS.highlights.set("mdv-find", all);
+      if (findAt >= 0) CSS.highlights.set("mdv-find-current", new Highlight(findHits[findAt]));
+      else CSS.highlights.delete("mdv-find-current");
+    }
+    if (findAt < 0) return;
+    var hit = findHits[findAt];
+    // Open folded sections around it first.
+    for (var d = hit.startContainer.parentElement; d; d = d.parentElement) {
+      if (d.tagName === "DETAILS" && !d.open) d.open = true;
+    }
+    var rect = hit.getBoundingClientRect();
+    if (rect.top < 80 || rect.bottom > window.innerHeight - 40) {
+      window.scrollBy({ top: rect.top - window.innerHeight / 3 });
+    }
+    if (!canHighlight) {
+      var sel = window.getSelection();
+      sel.removeAllRanges();
+      sel.addRange(hit);
+    }
+  }
+  function findStep(by) {
+    if (findBar.hidden) return openFind();
+    if (!findHits.length) return;
+    findAt = (findAt + by + findHits.length) % findHits.length;
+    findShow();
+  }
+  function openFind() {
+    findBar.hidden = false;
+    var picked = String(window.getSelection() || "").trim();
+    if (picked && picked.length < 100 && picked.indexOf("\n") === -1) findInput.value = picked;
+    findInput.focus();
+    findInput.select();
+    findSearch();
+  }
+  function closeFind() {
+    findBar.hidden = true;
+    findHits = [];
+    findAt = -1;
+    if (canHighlight) { CSS.highlights.delete("mdv-find"); CSS.highlights.delete("mdv-find-current"); }
+  }
+  findInput.addEventListener("input", function () {
+    clearTimeout(findTimer);
+    findTimer = setTimeout(findSearch, 80);
+  });
+  findInput.addEventListener("keydown", function (e) {
+    if (e.key === "Enter") { e.preventDefault(); findStep(e.shiftKey ? -1 : 1); }
+    else if (e.key === "Escape") { e.preventDefault(); e.stopPropagation(); closeFind(); }
+  });
+  findPrevBtn.addEventListener("click", function () { findStep(-1); });
+  findNextBtn.addEventListener("click", function () { findStep(1); });
+  findCloseBtn.addEventListener("click", closeFind);
+  // The page changed under the matches: find them again.
+  document.addEventListener("mdv:updated", function () { if (!findBar.hidden) findSearch(); });
+  window.mdvFind = { open: openFind, next: function () { findStep(1); }, previous: function () { findStep(-1); }, close: closeFind };
 
   // ---- Live updates: refresh, and point at what changed -----------------
   document.addEventListener("mdv:updated", function (e) {

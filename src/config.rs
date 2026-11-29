@@ -59,6 +59,8 @@ pub struct Config {
     /// Stop serving once the window markdown-viewer opened has been closed
     /// (default: on).
     pub exit_when_closed: Option<bool>,
+    /// Open native windows as tabs of one window (macOS; default: off).
+    pub native_tabs: Option<bool>,
     /// Syntax highlight the Markdown in the source view (default: on).
     pub source_highlighting: Option<bool>,
     /// Show when a file last changed in git, and by whom, with an "Edit on
@@ -146,7 +148,23 @@ pub struct Prefs {
     /// last window closed). Never changed by pages: `merge` ignores it.
     #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
     pub windows: BTreeMap<String, WindowPlace>,
+    /// Native windows open when a viewer last quit, per served folder, to
+    /// reopen next time. Never changed by pages: `merge` ignores it.
+    #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
+    pub sessions: BTreeMap<String, Vec<SessionWindow>>,
 }
+
+/// A native window to reopen: the page it showed (a path on the server)
+/// and the file it opened on.
+#[derive(Debug, Default, Clone, Serialize, Deserialize, PartialEq)]
+pub struct SessionWindow {
+    pub page: String,
+    pub file: String,
+}
+
+/// How many folders' sessions are remembered.
+#[cfg_attr(not(mdv_native), allow(dead_code))]
+const MAX_SESSIONS: usize = 30;
 
 /// Where a native window was, in logical (scale-independent) pixels, and
 /// when (the oldest are forgotten first).
@@ -157,6 +175,9 @@ pub struct WindowPlace {
     pub width: f64,
     pub height: f64,
     pub at: u64,
+    /// Kept on top of other windows (Window > Keep on Top).
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub on_top: bool,
 }
 
 /// How many files' windows are remembered.
@@ -164,6 +185,25 @@ pub struct WindowPlace {
 pub const MAX_WINDOW_PLACES: usize = 200;
 
 impl Prefs {
+    /// Remember the windows open in the viewer of `root` (none: forget
+    /// them), keeping the newest `MAX_SESSIONS` folders.
+    #[cfg_attr(not(mdv_native), allow(dead_code))]
+    pub fn remember_session(&mut self, root: String, windows: Vec<SessionWindow>) {
+        self.sessions.remove(&root);
+        if windows.is_empty() {
+            return;
+        }
+        // BTreeMap has no order of use: drop arbitrary old ones past the cap
+        // (only after many folders; reopening is a convenience).
+        while self.sessions.len() >= MAX_SESSIONS {
+            let Some(first) = self.sessions.keys().next().cloned() else {
+                break;
+            };
+            self.sessions.remove(&first);
+        }
+        self.sessions.insert(root, windows);
+    }
+
     /// Remember windows' places (and the last one, under ""), keeping the
     /// newest `MAX_WINDOW_PLACES`.
     #[cfg_attr(not(mdv_native), allow(dead_code))]
@@ -477,6 +517,34 @@ mod tests {
     }
 
     #[test]
+    fn sessions_are_per_folder_and_forgotten_when_empty() {
+        let mut prefs = Prefs::default();
+        let w = |page: &str| SessionWindow {
+            page: page.into(),
+            file: format!("/r{page}"),
+        };
+        prefs.remember_session("/r".into(), vec![w("/a.md"), w("/b.md")]);
+        prefs.remember_session("/s".into(), vec![w("/c.md")]);
+        assert_eq!(prefs.sessions["/r"].len(), 2);
+        prefs.remember_session("/r".into(), vec![]);
+        assert!(
+            !prefs.sessions.contains_key("/r"),
+            "closed by hand: forgotten"
+        );
+        assert!(prefs.sessions.contains_key("/s"));
+        for i in 0..MAX_SESSIONS + 5 {
+            prefs.remember_session(format!("/f{i}"), vec![w("/x.md")]);
+        }
+        assert!(prefs.sessions.len() <= MAX_SESSIONS);
+        // Pages can't change them.
+        let mut page = Prefs::default();
+        page.remember_session("/evil".into(), vec![w("/x.md")]);
+        let before = prefs.sessions.clone();
+        prefs.merge(page);
+        assert_eq!(prefs.sessions, before);
+    }
+
+    #[test]
     fn window_places_keep_the_newest() {
         let mut prefs = Prefs::default();
         let place = |at| WindowPlace {
@@ -485,6 +553,7 @@ mod tests {
             width: 800.0,
             height: 600.0,
             at,
+            on_top: false,
         };
         prefs.remember_windows(
             (0..MAX_WINDOW_PLACES as u64 + 10).map(|i| (format!("/f{i}.md"), place(i))),

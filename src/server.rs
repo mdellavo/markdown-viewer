@@ -39,6 +39,8 @@ const SEARCH_PATH: &str = "/__mdv/search";
 const OPEN_PATH: &str = "/__mdv/open";
 const NEW_FILE_PATH: &str = "/__mdv/new";
 pub const WINDOW_PATH: &str = "/__mdv/window";
+/// `markdown-viewer --tray`'s Stop: the viewer shuts down as on Ctrl-C.
+pub const STOP_PATH: &str = "/__mdv/stop";
 const POSITION_PATH: &str = "/__mdv/position";
 const GOTO_PATH: &str = "/__mdv/goto";
 const TASK_PATH: &str = "/__mdv/task";
@@ -357,6 +359,7 @@ impl Server {
             .route(OPEN_PATH, post(open_in_editor))
             .route(NEW_FILE_PATH, post(new_file))
             .route(WINDOW_PATH, post(open_window))
+            .route(STOP_PATH, post(stop))
             .route(POSITION_PATH, post(save_position))
             .route(crate::instances::WHOAMI_PATH, get(whoami))
             .route(crate::instances::CLAIM_PATH, post(claim))
@@ -762,6 +765,16 @@ struct WindowRequest {
 /// A later launch asking this native viewer for a window on a page: opened,
 /// or brought forward if one shows it. 404 in browser mode (the launcher
 /// then opens the browser itself) or for a page this viewer can't show.
+/// Stop this viewer (its pages are told, it unregisters), as Ctrl-C does.
+/// Only with the `X-MDV` header, which other websites can't send.
+async fn stop(headers: HeaderMap) -> StatusCode {
+    if headers.get("x-mdv").is_none() {
+        return StatusCode::FORBIDDEN;
+    }
+    crate::request_stop();
+    StatusCode::NO_CONTENT
+}
+
 async fn open_window(
     State(state): State<AppState>,
     headers: HeaderMap,

@@ -23,6 +23,8 @@ mod diffview;
 mod docs;
 mod editor;
 mod embeds;
+#[cfg(windows)]
+mod explorer;
 #[cfg(target_os = "macos")]
 mod finder;
 mod frontmatter;
@@ -57,6 +59,8 @@ mod tags;
 mod tasks;
 mod theme;
 mod toc;
+#[cfg(mdv_native)]
+mod tray;
 mod wavedrom;
 
 use config::{Config, Prefs};
@@ -179,6 +183,12 @@ struct Cli {
     #[arg(long, hide = true)]
     background: bool,
 
+    /// A menu bar (macOS) or tray icon listing the running viewers, to
+    /// bring one forward or stop it. Runs until quit from its menu; add it
+    /// to your login items to have it always.
+    #[arg(long, exclusive = true)]
+    tray: bool,
+
     /// macOS: add "Markdown Viewer" to Finder (Open With, double-click and a
     /// right-click Quick Action) for the current user.
     #[arg(long, exclusive = true, hide = !cfg!(target_os = "macos"))]
@@ -187,6 +197,15 @@ struct Cli {
     /// macOS: remove the Finder integration.
     #[arg(long, exclusive = true, hide = !cfg!(target_os = "macos"))]
     uninstall_finder: bool,
+
+    /// Windows: add "Markdown Viewer" to Explorer's Open With for Markdown,
+    /// CSV and TSV files (current user only).
+    #[arg(long, exclusive = true, hide = !cfg!(windows))]
+    install_explorer: bool,
+
+    /// Windows: remove the Explorer integration.
+    #[arg(long, exclusive = true, hide = !cfg!(windows))]
+    uninstall_explorer: bool,
 
     /// Linux: add "Markdown Viewer" to your desktop's applications, for
     /// Open With on Markdown, CSV and TSV files (current user only).
@@ -250,7 +269,7 @@ struct Cli {
 /// Exit statuses: 0 success; 1 problems found (--lint, --check-links);
 /// 2 errors (as for bad options).
 const EXIT_PROBLEMS: i32 = 1;
-const EXIT_ERROR: i32 = 2;
+pub(crate) const EXIT_ERROR: i32 = 2;
 
 fn main() {
     if let Err(err) = run(Cli::parse()) {
@@ -315,6 +334,9 @@ struct Settings {
     word_count: bool,
     /// Stop serving when the window we opened closes.
     exit_when_closed: bool,
+    /// Native windows open as tabs (macOS).
+    #[cfg_attr(not(mdv_native), allow(dead_code))]
+    native_tabs: bool,
     /// Highlight the source view.
     source_highlighting: bool,
     last_updated: bool,
@@ -395,6 +417,7 @@ impl Settings {
             number_headings: cli.number_headings || config.number_headings.unwrap_or(false),
             word_count: config.word_count.unwrap_or(true),
             exit_when_closed: config.exit_when_closed.unwrap_or(true),
+            native_tabs: config.native_tabs.unwrap_or(false),
             source_highlighting: config.source_highlighting.unwrap_or(true),
             last_updated: config.last_updated.unwrap_or(true),
             line_numbers: cli.line_numbers || config.line_numbers.unwrap_or(false),
@@ -502,8 +525,24 @@ fn run(cli: Cli) -> Result<()> {
         clap_mangen::Man::new(docs_command()).render(&mut std::io::stdout())?;
         return Ok(());
     }
+    if cli.tray {
+        #[cfg(mdv_native)]
+        tray::run();
+        #[cfg(not(mdv_native))]
+        bail!("--tray needs a build with native windows (on Linux, the `native` feature)");
+    }
     if cli.install_finder || cli.uninstall_finder {
         return finder_integration(cli.install_finder);
+    }
+    if cli.install_explorer || cli.uninstall_explorer {
+        #[cfg(windows)]
+        return if cli.install_explorer {
+            explorer::install()
+        } else {
+            explorer::uninstall()
+        };
+        #[cfg(not(windows))]
+        bail!("Explorer integration is only available on Windows");
     }
     if cli.install_desktop {
         return desktop::install();
@@ -732,7 +771,7 @@ fn run(cli: Cli) -> Result<()> {
             base_href: Some(dir_url(&dir)),
             ..with_meta(settings.page(title, Theme::Light), &source)
         };
-        pdf::print(&renderer.wrap_page(&body, &page), out)?;
+        pdf::print(&renderer.wrap_page(&body, &page), out, &dir)?;
         say(&format!("Wrote {}", out.display()));
         return Ok(());
     }
@@ -778,6 +817,8 @@ fn docs_command() -> clap::Command {
         .long_version(None::<&str>)
         .mut_arg("install_desktop", |a| a.hide(false))
         .mut_arg("uninstall_desktop", |a| a.hide(false))
+        .mut_arg("install_explorer", |a| a.hide(false))
+        .mut_arg("uninstall_explorer", |a| a.hide(false))
 }
 
 /// Render for a page that isn't served: Obsidian links (if on) resolve
@@ -1087,7 +1128,7 @@ fn serve(cli: &Cli, settings: &Settings, source: &Source, start_line: Option<u32
     #[cfg(mdv_native)]
     if native {
         // The windows need the main thread; the server runs beside them.
-        let app = native::NativeApp::new(root.clone(), main.clone());
+        let app = native::NativeApp::new(root.clone(), main.clone(), settings.native_tabs);
         let windows = app.windows();
         return std::thread::scope(|s| {
             s.spawn(|| {
@@ -1350,8 +1391,7 @@ fn stop_signal() -> &'static tokio::sync::Notify {
     STOP.get_or_init(tokio::sync::Notify::new)
 }
 
-#[cfg_attr(not(mdv_native), allow(dead_code))]
-fn request_stop() {
+pub(crate) fn request_stop() {
     // Kept until a server waits for it, if none is yet.
     stop_signal().notify_one();
 }

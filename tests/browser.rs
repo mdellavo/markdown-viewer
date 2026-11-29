@@ -2034,3 +2034,65 @@ fn menu_commands_run_the_page_shortcuts() {
         "the toast",
     );
 }
+
+/// Find in the page (the native windows' Edit > Find): counts and steps
+/// through matches, opens folded sections around one, and closes.
+#[test]
+fn find_in_the_page() {
+    let Some(browser) = browser() else { return };
+    let dir = tempfile::tempdir().unwrap();
+    let md = dir.path().join("find.md");
+    std::fs::write(
+        &md,
+        "# Apples\n\nOne apple, two APPLES.\n\n<details><summary>More</summary>\n\nA hidden apple.\n\n</details>\n",
+    )
+    .unwrap();
+    let server = serve(&md, &[]);
+    let tab = open(&browser, &format!("http://{}/", server.addr));
+    until(&tab, "window.mdvFind", "the viewer UI");
+    js(&tab, "window.mdvFind.open(); return 0;");
+    until(
+        &tab,
+        "!document.querySelector('.mdv-find').hidden && document.activeElement === document.querySelector('.mdv-find input')",
+        "the find bar, focused",
+    );
+    js(
+        &tab,
+        "const i = document.querySelector('.mdv-find input'); i.value = 'apple';
+         i.dispatchEvent(new Event('input')); return 0;",
+    );
+    let count = "document.querySelector('.mdv-find-count').textContent";
+    until(
+        &tab,
+        &format!("{count} === '1 of 4'"),
+        "four matches, any case",
+    );
+    js(&tab, "window.mdvFind.previous(); return 0;");
+    assert_eq!(js(&tab, &format!("return {count};")), "4 of 4");
+    assert_eq!(
+        js(&tab, "return document.querySelector('details').open;"),
+        true,
+        "the folded match was opened"
+    );
+    js(&tab, "window.mdvFind.next(); return 0;");
+    assert_eq!(
+        js(&tab, &format!("return {count};")),
+        "1 of 4",
+        "wraps around"
+    );
+    js(
+        &tab,
+        "const i = document.querySelector('.mdv-find input'); i.value = 'pear';
+         i.dispatchEvent(new Event('input')); return 0;",
+    );
+    until(
+        &tab,
+        &format!("{count} === 'No matches' && document.querySelector('.mdv-find-none')"),
+        "no matches",
+    );
+    js(&tab, "window.mdvFind.close(); return 0;");
+    assert_eq!(
+        js(&tab, "return document.querySelector('.mdv-find').hidden;"),
+        true
+    );
+}

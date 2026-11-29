@@ -127,6 +127,36 @@ pub fn find_serving(file: &Path) -> Option<String> {
     file.ancestors().find_map(find)
 }
 
+/// The viewers running now (asked, not just registered), oldest first.
+#[cfg_attr(not(mdv_native), allow(dead_code))]
+pub fn running() -> Vec<Entry> {
+    let Some(entries) = dir().and_then(|d| std::fs::read_dir(d).ok()) else {
+        return Vec::new();
+    };
+    let mut found: Vec<(std::time::SystemTime, Entry)> = entries
+        .flatten()
+        .filter_map(|e| {
+            let at = e.metadata().and_then(|m| m.modified()).ok()?;
+            let entry: Entry =
+                serde_json::from_str(&std::fs::read_to_string(e.path()).ok()?).ok()?;
+            Some((at, entry))
+        })
+        .filter(|(_, e)| whoami(e.port).as_deref() == Some(e.target.as_str()))
+        .collect();
+    found.sort_by_key(|(at, _)| *at);
+    found.into_iter().map(|(_, e)| e).collect()
+}
+
+/// Ask the viewer on `port` to stop.
+#[cfg_attr(not(mdv_native), allow(dead_code))]
+pub fn stop(port: u16) -> bool {
+    post(
+        &format!("http://127.0.0.1:{port}/"),
+        crate::server::STOP_PATH,
+        "{}",
+    )
+}
+
 /// Ask the viewer at `url` to scroll its pages to `file` at `line`.
 pub fn send_goto(url: &str, file: &Path, line: u32) -> bool {
     let body = serde_json::json!({ "file": file, "line": line }).to_string();

@@ -6,6 +6,31 @@ and this project uses [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
 
+### Added
+
+- Native windows:
+  - **Edit > Find** (⌘F) finds text in the page, with Find Next and
+    Previous (⌘G, ⇧⌘G); the folder search is now Search Files… (⌥⌘F).
+  - **Window > Keep on Top**, remembered per file.
+  - Quitting with windows open reopens them next time, at the pages they
+    showed.
+  - macOS: windows can be tabs (Window > Merge All Windows, or
+    `native_tabs = true` to open them that way), and the Dock icon's menu
+    lists your recent files.
+  - Window icons on Windows and Linux.
+- `--pdf` without Chrome: builds with native windows print through the
+  system's web engine when no Chromium-based browser is installed.
+- `--tray`: a menu bar or tray icon listing the running viewers, to bring
+  one forward or stop it.
+- Windows: `--install-explorer` adds Markdown Viewer to Explorer's Open
+  With for Markdown, CSV and TSV files (`--uninstall-explorer` removes it).
+- Linux: `markdown-viewer-native` packages (`.deb` and archives) with native
+  windows, needing WebKitGTK.
+
+### Changed
+
+- Building needs Rust 1.92 or newer.
+
 ## [0.19.0] - 2026-11-29
 
 ### Changed

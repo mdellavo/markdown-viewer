@@ -4,7 +4,7 @@
 .SH NAME
 markdown\-viewer \- Render a Markdown file with GitHub styling and live\-reload it in your browser
 .SH SYNOPSIS
-\fBmarkdown\-viewer\fR [\fB\-w\fR|\fB\-\-watch\fR] [\fB\-o\fR|\fB\-\-output\fR] [\fB\-\-pdf\fR] [\fB\-\-clipboard\fR] [\fB\-\-goto\fR] [\fB\-\-if\-running\fR] [\fB\-\-check\-links\fR] [\fB\-\-diff\fR] [\fB\-\-recent\fR] [\fB\-\-online\fR] [\fB\-\-lint\fR] [\fB\-p\fR|\fB\-\-port\fR] [\fB\-\-no\-open\fR] [\fB\-\-browser\fR] [\fB\-\-app\fR] [\fB\-\-window\fR] [\fB\-\-tab\fR] [\fB\-\-native\fR] [\fB\-\-exit\-when\-closed\fR] [\fB\-\-keep\-running\fR] [\fB\-\-install\-finder\fR] [\fB\-\-uninstall\-finder\fR] [\fB\-\-install\-desktop\fR] [\fB\-\-uninstall\-desktop\fR] [\fB\-\-theme\fR] [\fB\-\-style\fR] [\fB\-\-css\fR] [\fB\-\-number\-headings\fR] [\fB\-\-line\-numbers\fR] [\fB\-\-front\-matter\fR] [\fB\-\-obsidian\fR] [\fB\-\-no\-obsidian\fR] [\fB\-\-editor\fR] [\fB\-h\fR|\fB\-\-help\fR] [\fB\-V\fR|\fB\-\-version\fR] [\fIFILE\fR] 
+\fBmarkdown\-viewer\fR [\fB\-w\fR|\fB\-\-watch\fR] [\fB\-o\fR|\fB\-\-output\fR] [\fB\-\-pdf\fR] [\fB\-\-clipboard\fR] [\fB\-\-goto\fR] [\fB\-\-if\-running\fR] [\fB\-\-check\-links\fR] [\fB\-\-diff\fR] [\fB\-\-recent\fR] [\fB\-\-online\fR] [\fB\-\-lint\fR] [\fB\-p\fR|\fB\-\-port\fR] [\fB\-\-no\-open\fR] [\fB\-\-browser\fR] [\fB\-\-app\fR] [\fB\-\-window\fR] [\fB\-\-tab\fR] [\fB\-\-native\fR] [\fB\-\-exit\-when\-closed\fR] [\fB\-\-keep\-running\fR] [\fB\-\-tray\fR] [\fB\-\-install\-finder\fR] [\fB\-\-uninstall\-finder\fR] [\fB\-\-install\-explorer\fR] [\fB\-\-uninstall\-explorer\fR] [\fB\-\-install\-desktop\fR] [\fB\-\-uninstall\-desktop\fR] [\fB\-\-theme\fR] [\fB\-\-style\fR] [\fB\-\-css\fR] [\fB\-\-number\-headings\fR] [\fB\-\-line\-numbers\fR] [\fB\-\-front\-matter\fR] [\fB\-\-obsidian\fR] [\fB\-\-no\-obsidian\fR] [\fB\-\-editor\fR] [\fB\-h\fR|\fB\-\-help\fR] [\fB\-V\fR|\fB\-\-version\fR] [\fIFILE\fR] 
 .SH DESCRIPTION
 Render a Markdown file with GitHub styling and live\-reload it in your browser
 .SH OPTIONS
@@ -69,11 +69,20 @@ With \-\-watch: exit once the page has been closed, even with \-\-no\-open (used
 \fB\-\-keep\-running\fR
 With \-\-watch: keep serving after the window is closed (until Ctrl\-C)
 .TP
+\fB\-\-tray\fR
+A menu bar (macOS) or tray icon listing the running viewers, to bring one forward or stop it. Runs until quit from its menu; add it to your login items to have it always
+.TP
 \fB\-\-install\-finder\fR
 macOS: add "Markdown Viewer" to Finder (Open With, double\-click and a right\-click Quick Action) for the current user
 .TP
 \fB\-\-uninstall\-finder\fR
 macOS: remove the Finder integration
+.TP
+\fB\-\-install\-explorer\fR
+Windows: add "Markdown Viewer" to Explorer\*(Aqs Open With for Markdown, CSV and TSV files (current user only)
+.TP
+\fB\-\-uninstall\-explorer\fR
+Windows: remove the Explorer integration
 .TP
 \fB\-\-install\-desktop\fR
 Linux: add "Markdown Viewer" to your desktop\*(Aqs applications, for Open With on Markdown, CSV and TSV files (current user only)

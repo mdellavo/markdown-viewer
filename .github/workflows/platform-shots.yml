@@ -1,8 +1,10 @@
 name: Platform screenshots
 
 # Native-window screenshots on each system (docs/platform-shot.sh and
-# .ps1), uploaded as artifacts. Run it by hand from the Actions tab, look at
-# the images, and commit the ones to keep as docs/platform-*.png.
+# .ps1), uploaded as artifacts, with how much each changed from the
+# committed one in the run's summary (docs/compare-shots.py). Run it by
+# hand from the Actions tab, look at the images, and commit the ones to keep
+# as docs/platform-*.png.
 on: workflow_dispatch
 
 permissions:
@@ -31,6 +33,9 @@ jobs:
           sudo apt-get install -y libwebkit2gtk-4.1-dev libgtk-3-dev xvfb xfwm4 imagemagick xdotool fonts-noto-color-emoji
       - run: cargo build --locked ${{ runner.os == 'Linux' && '--features native' || '' }}
         shell: bash
+      # The committed shots, to compare the new ones with.
+      - run: mkdir -p ../committed && cp docs/platform-${{ matrix.name }}-*.png ../committed/
+        shell: bash
       - name: Screenshots (macOS)
         if: runner.os == 'macOS'
         run: docs/platform-shot.sh
@@ -45,6 +50,11 @@ jobs:
           # The runner's screen is small; make room for a 1280x800 window.
           try { Set-DisplayResolution -Width 1920 -Height 1080 -Force } catch { Write-Host "couldn't change the resolution: $_" }
           ./docs/platform-shot.ps1
+      - name: Compare with the committed screenshots
+        shell: bash
+        run: |
+          py=$(command -v python3 || command -v python)
+          "$py" docs/compare-shots.py docs ../committed | tee -a "$GITHUB_STEP_SUMMARY"
       - uses: actions/upload-artifact@v7
         with:
           name: platform-${{ matrix.name }}

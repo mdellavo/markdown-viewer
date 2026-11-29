@@ -2,7 +2,7 @@
 name = "markdown-viewer-rs"
 version = "0.19.0"
 edition = "2024"
-rust-version = "1.91"
+rust-version = "1.92"
 description = "Render a Markdown file with GitHub styling and live-reload it in your browser"
 license = "MIT"
 repository = "https://github.com/mdellavo/markdown-viewer"
@@ -35,6 +35,16 @@ assets = [
     ["packaging/linux/markdown-viewer.desktop", "usr/share/applications/", "644"],
     ["assets/macos/AppIcon.svg", "usr/share/icons/hicolor/scalable/apps/markdown-viewer.svg", "644"],
 ]
+
+# The same package built with native windows (`--features native`): needs
+# WebKitGTK and GTK, which `$auto` finds from the binary.
+[package.metadata.deb.variants.native]
+name = "markdown-viewer-native"
+features = ["native"]
+conflicts = "markdown-viewer"
+replaces = "markdown-viewer"
+provides = "markdown-viewer"
+extended-description = "Renders Markdown with GitHub styling (including Mermaid diagrams and math) and shows it in its own window or your browser, live-reloading as you edit. This build has native windows (WebKitGTK)."
 
 [package.metadata.generate-rpm]
 name = "markdown-viewer"
@@ -111,32 +121,48 @@ winreg = "0.56.0"
 # they're the `native` feature (`cargo install markdown-viewer-rs --features
 # native`). build.rs sets `cfg(mdv_native)` where they're built.
 [target.'cfg(target_os = "macos")'.dependencies]
+block2 = "0.6"
 muda = "0.22"
 objc2 = "0.6"
 objc2-app-kit = { version = "0.3", default-features = false, features = ["std", "NSApplication", "NSImage", "NSResponder"] }
-objc2-foundation = { version = "0.3", default-features = false, features = ["std", "NSData"] }
+objc2-foundation = { version = "0.3", default-features = false, features = ["std", "NSData", "NSGeometry", "NSString"] }
+png = "0.18"
 rfd = { version = "0.17", default-features = false }
 tao = "0.38"
+tray-icon = { version = "0.27", default-features = false }
 wry = "0.58"
 
 [target.'cfg(windows)'.dependencies.muda]
 version = "0.22"
+[target.'cfg(windows)'.dependencies.png]
+version = "0.18"
 [target.'cfg(windows)'.dependencies.rfd]
 version = "0.17"
 default-features = false
 [target.'cfg(windows)'.dependencies.tao]
 version = "0.38"
+[target.'cfg(windows)'.dependencies.tray-icon]
+version = "0.27"
+default-features = false
+[target.'cfg(windows)'.dependencies.webview2-com]
+version = "0.39"
+[target.'cfg(windows)'.dependencies.windows]
+version = "0.62"
 [target.'cfg(windows)'.dependencies.wry]
 version = "0.58"
 [target.'cfg(windows)'.dependencies.windows-sys]
 version = "0.61"
-features = ["Win32_Foundation", "Win32_UI_WindowsAndMessaging"]
+features = ["Win32_Foundation", "Win32_UI_Shell", "Win32_UI_WindowsAndMessaging"]
 
 [target.'cfg(target_os = "linux")'.dependencies]
 muda = { version = "0.22", optional = true }
+png = { version = "0.18", optional = true }
 rfd = { version = "0.17", default-features = false, features = ["xdg-portal"], optional = true }
 tao = { version = "0.38", optional = true }
+tray-icon = { version = "0.27", optional = true }
+gtk = { version = "0.19", optional = true }
+webkit2gtk = { version = "3", optional = true }
 wry = { version = "0.58", optional = true }
 
 [features]
-native = ["dep:muda", "dep:rfd", "dep:tao", "dep:wry"]
+native = ["dep:gtk", "dep:webkit2gtk", "dep:muda", "dep:png", "dep:rfd", "dep:tao", "dep:tray-icon", "dep:wry"]

@@ -27,7 +27,7 @@ use std::sync::{Arc, Mutex};
 use std::time::{Duration, Instant};
 
 use muda::accelerator::{Accelerator, CMD_OR_CTRL, Code, Modifiers};
-use muda::{Menu, MenuEvent, MenuId, MenuItem, PredefinedMenuItem as P, Submenu};
+use muda::{CheckMenuItem, Menu, MenuEvent, MenuId, MenuItem, PredefinedMenuItem as P, Submenu};
 use tao::dpi::{LogicalPosition, LogicalSize};
 use tao::event::{Event, StartCause, WindowEvent};
 use tao::event_loop::{
@@ -36,7 +36,7 @@ use tao::event_loop::{
 use tao::window::{Window, WindowBuilder, WindowId};
 use wry::{DragDropEvent, NewWindowResponse, WebContext, WebView, WebViewBuilder};
 
-use crate::config::{Prefs, WindowPlace};
+use crate::config::{Prefs, SessionWindow, WindowPlace};
 
 enum UserEvent {
     /// Open a window on a page (a path on the server, or a full address),
@@ -131,10 +131,12 @@ pub struct NativeApp {
     stopped: Arc<AtomicBool>,
     root: PathBuf,
     main: Option<PathBuf>,
+    tabs: bool,
 }
 
 impl NativeApp {
-    pub fn new(root: PathBuf, main: Option<PathBuf>) -> Self {
+    /// `tabs`: new windows join the open one as tabs (macOS).
+    pub fn new(root: PathBuf, main: Option<PathBuf>, tabs: bool) -> Self {
         #[cfg_attr(not(windows), allow(unused_mut))]
         let mut builder = EventLoopBuilder::<UserEvent>::with_user_event();
         #[cfg(windows)]
@@ -169,6 +171,7 @@ impl NativeApp {
             stopped: Arc::default(),
             root,
             main,
+            tabs,
         }
     }
 
@@ -202,6 +205,7 @@ impl NativeApp {
             context: WebContext::new(data),
             testing: testing(),
             shot: shooting(),
+            tabs: self.tabs,
         };
         self.event_loop.run(move |event, target, control_flow| {
             *control_flow = ControlFlow::Wait;
@@ -211,7 +215,11 @@ impl NativeApp {
                     if !app.testing {
                         set_dock_icon();
                     }
+                    install_dock_menu(&app.menus.dock);
                     app.refresh_recent();
+                    if app.testing {
+                        eprintln!("mdv-native-dock {}", dock_menu_items());
+                    }
                 }
                 Event::UserEvent(UserEvent::Open { page, file }) => app.open(target, &page, file),
                 Event::UserEvent(UserEvent::Title(id, title)) => {
@@ -233,6 +241,7 @@ impl NativeApp {
                 Event::UserEvent(UserEvent::Toast(id, text)) => app.toast(id, &text),
                 Event::UserEvent(UserEvent::Exit(code)) => {
                     app.save_places();
+                    app.save_session();
                     *control_flow = ControlFlow::ExitWithCode(code);
                 }
                 Event::WindowEvent {
@@ -247,6 +256,8 @@ impl NativeApp {
                 } => {
                     app.focused = Some(window_id);
                     app.refresh_recent();
+                    let on_top = app.window(window_id).is_some_and(|w| w.on_top);
+                    app.menus.on_top.set_checked(on_top);
                 }
                 // The Dock icon clicked with no window open: show the first
                 // page again (the server is still in its grace period, or
@@ -264,6 +275,7 @@ impl NativeApp {
                     // Quit: stop the server in order (pages told, viewer
                     // unregistered), briefly.
                     app.save_places();
+                    app.save_session();
                     if !stopped.load(Ordering::SeqCst) {
                         stop();
                         let deadline = Instant::now() + Duration::from_millis(1500);
@@ -281,6 +293,8 @@ impl NativeApp {
 struct Open {
     window: Window,
     webview: WebView,
+    /// Window > Keep on Top.
+    on_top: bool,
     /// When it was opened, for cascading new windows from the newest.
     opened: Instant,
 }
@@ -312,6 +326,9 @@ struct App {
     testing: bool,
     /// Screenshots: visible windows, in front.
     shot: bool,
+    /// New windows open as tabs (macOS, `native_tabs`).
+    #[cfg_attr(not(target_os = "macos"), allow(dead_code))]
+    tabs: bool,
 }
 
 impl App {
@@ -401,6 +418,15 @@ impl App {
             }
             "export-html" => self.export(false),
             "export-pdf" => self.export(true),
+            "on-top" => {
+                let id = self.current().map(|w| w.window.id());
+                if let Some(w) = self.open.values_mut().find(|w| Some(w.window.id()) == id) {
+                    w.on_top = !w.on_top;
+                    w.window.set_always_on_top(w.on_top);
+                    self.menus.on_top.set_checked(w.on_top);
+                }
+                self.save_places();
+            }
             "print" => {
                 if let Some(w) = self.current() {
                     let _ = w.webview.print();
@@ -412,7 +438,10 @@ impl App {
                 }
             }
             "quit" => return true,
-            "find" => self.key("/"),
+            "find" => self.script("window.mdvFind && window.mdvFind.open()"),
+            "find-next" => self.script("window.mdvFind && window.mdvFind.next()"),
+            "find-previous" => self.script("window.mdvFind && window.mdvFind.previous()"),
+            "search-files" => self.key("/"),
             "theme" => self.key("t"),
             "contents" => self.key("o"),
             "files" => self.key("f"),
@@ -461,12 +490,22 @@ impl App {
     fn refresh_recent(&mut self) {
         let shown = crate::recent::shown(&Prefs::load().recent, &self.root);
         while self.menus.recent.remove_at(0).is_some() {}
+        while self.menus.dock.remove_at(0).is_some() {}
         self.recent.clear();
         for item in shown.into_iter().take(RECENT_IN_MENU) {
             let label = format!("{}  —  {}", item.name, item.folder).replace('&', "&&");
-            let entry =
-                MenuItem::with_id(format!("recent:{}", self.recent.len()), label, true, None);
-            let _ = self.menus.recent.append(&entry);
+            let id = format!("recent:{}", self.recent.len());
+            let _ = self
+                .menus
+                .recent
+                .append(&MenuItem::with_id(&id, &label, true, None));
+            // The Dock menu (macOS) lists them too, by name only.
+            let _ = self.menus.dock.append(&MenuItem::with_id(
+                &id,
+                item.name.replace('&', "&&"),
+                true,
+                None,
+            ));
             self.recent.push(PathBuf::from(item.path));
         }
         self.menus.recent.set_enabled(!self.recent.is_empty());
@@ -581,7 +620,8 @@ impl App {
                 None => return,
             }
         };
-        if self.first.is_none() {
+        let first = self.first.is_none();
+        if first {
             self.first = Some((url.clone(), file.clone()));
         }
         let monitors: Vec<_> = target
@@ -615,6 +655,7 @@ impl App {
                 width: size.width,
                 height: size.height,
                 at: 0,
+                on_top: false,
             })
             .filter(|p| on_screen(p, &monitors))
         });
@@ -627,6 +668,7 @@ impl App {
         });
         let mut builder = WindowBuilder::new()
             .with_title("markdown-viewer")
+            .with_window_icon(window_icon())
             .with_theme(theme)
             .with_inner_size(LogicalSize::new(980.0, 820.0));
         if let Some(p) = place {
@@ -634,9 +676,36 @@ impl App {
                 .with_inner_size(LogicalSize::new(p.width, p.height))
                 .with_position(LogicalPosition::new(p.x, p.y));
         }
+        #[cfg(target_os = "macos")]
+        {
+            use tao::platform::macos::WindowBuilderExtMacOS;
+            builder = builder.with_tabbing_identifier("markdown-viewer");
+        }
         let Ok(window) = builder.build(target) else {
             return;
         };
+        // Window > Show Tab Bar, Merge All Windows… (AppKit adds them).
+        #[cfg(target_os = "macos")]
+        {
+            use tao::platform::macos::WindowExtMacOS;
+            window.set_allows_automatic_window_tabbing(true);
+        }
+        // `native_tabs`: a tab of the current window, not a window of its own.
+        #[cfg(target_os = "macos")]
+        if self.tabs
+            && let Some(host) = self.current()
+        {
+            use objc2::msg_send;
+            use objc2::runtime::AnyObject;
+            use tao::platform::macos::WindowExtMacOS;
+            let host = host.window.ns_window() as *mut AnyObject;
+            let ns = window.ns_window() as *mut AnyObject;
+            // SAFETY: tao's own NSWindows, on the main thread
+            // (NSWindowAbove = 1: the new tab goes after the current one).
+            unsafe {
+                let _: () = msg_send![host, addTabbedWindow: ns, ordered: 1isize];
+            }
+        }
         if self.testing && !self.shot {
             see_through(&window);
         }
@@ -657,6 +726,9 @@ impl App {
             init.push_str(REPORT_SCRIPT);
         }
         let builder = WebViewBuilder::new_with_web_context(&mut self.context)
+            // Tests: a store of their own, not the one every
+            // markdown-viewer process on this Mac shares.
+            .with_incognito(self.testing && !self.shot)
             .with_url(&url)
             // Pages can tell they're in a native window.
             .with_initialization_script(&init)
@@ -710,14 +782,71 @@ impl App {
             window.set_focus();
         }
         self.focused = Some(id);
+        // Kept on top last time (its own place only, not a cascade).
+        let on_top = own.is_some_and(|p| p.on_top);
+        if on_top {
+            window.set_always_on_top(true);
+        }
+        self.menus.on_top.set_checked(on_top);
         self.open.insert(
             file,
             Open {
                 window,
                 webview,
+                on_top,
                 opened: Instant::now(),
             },
         );
+        if first {
+            self.restore(target);
+        }
+    }
+
+    /// The windows open when this folder's viewer last quit, besides the
+    /// one just opened.
+    fn restore(&mut self, target: &EventLoopWindowTarget<UserEvent>) {
+        if self.testing {
+            return;
+        }
+        let root = self.root.to_string_lossy().into_owned();
+        let Some(saved) = Prefs::load().sessions.remove(&root) else {
+            return;
+        };
+        for w in saved {
+            let file = PathBuf::from(&w.file);
+            if !self.open.contains_key(&file) && file.exists() && w.page.starts_with('/') {
+                self.open(target, &w.page, file);
+            }
+        }
+    }
+
+    /// Remember the open windows (the page each shows now) for next time;
+    /// none open (the last was closed) forgets them.
+    fn save_session(&self) {
+        if self.testing {
+            return;
+        }
+        let origin = self.origin.clone().unwrap_or_default();
+        let mut windows: Vec<(Instant, SessionWindow)> = self
+            .open
+            .iter()
+            .filter_map(|(file, w)| {
+                let url = w.webview.url().ok()?;
+                let page = url.strip_prefix(&origin)?.to_string();
+                Some((
+                    w.opened,
+                    SessionWindow {
+                        page: if page.is_empty() { "/".into() } else { page },
+                        file: file.to_string_lossy().into_owned(),
+                    },
+                ))
+            })
+            .collect();
+        // Reopened in the order they were opened.
+        windows.sort_by_key(|(at, _)| *at);
+        let root = self.root.to_string_lossy().into_owned();
+        let windows = windows.into_iter().map(|(_, w)| w).collect();
+        let _ = Prefs::update(|p| p.remember_session(root, windows));
     }
 
     /// Persist where every open window is: where its content starts (what
@@ -744,6 +873,7 @@ impl App {
                         width: size.width,
                         height: size.height,
                         at: now,
+                        on_top: w.on_top,
                     },
                 ))
             })
@@ -752,6 +882,405 @@ impl App {
             let _ = Prefs::update(|p| p.remember_windows(places));
         }
     }
+}
+
+enum PdfEvent {
+    /// The page has drawn its diagrams and math.
+    Ready,
+    /// Where the printed pages break (macOS).
+    #[cfg_attr(not(target_os = "macos"), allow(dead_code))]
+    Layout(serde_json::Value),
+    Done(Result<(), String>),
+}
+
+/// How long the page may take to draw before it's printed anyway, and
+/// to print before giving up.
+const PDF_DRAW_LIMIT: Duration = Duration::from_secs(40);
+const PDF_TIME_LIMIT: Duration = Duration::from_secs(120);
+
+/// Sent once the page has loaded and drawn (at most 30 s).
+const PDF_READY_SCRIPT: &str = r#"
+(function () {
+  var sent = false;
+  function go() { if (!sent) { sent = true; setTimeout(function () { window.ipc.postMessage("ready"); }, 300); } }
+  setTimeout(go, 30000);
+  addEventListener("load", function () { Promise.all(window.mdvInitial || []).then(go, go); });
+})();
+"#;
+
+/// `--pdf` through the system's web engine: the standalone page at `url`
+/// in a window you don't see, printed to `out` once it has drawn.
+pub fn print_pdf(url: &str, out: &Path) -> anyhow::Result<()> {
+    use tao::platform::run_return::EventLoopExtRunReturn;
+    #[cfg_attr(not(target_os = "macos"), allow(unused_mut))]
+    let mut event_loop = EventLoopBuilder::<PdfEvent>::with_user_event().build();
+    #[cfg(target_os = "macos")]
+    {
+        use tao::platform::macos::{ActivationPolicy, EventLoopExtMacOS};
+        event_loop.set_activation_policy(ActivationPolicy::Accessory);
+    }
+    let proxy = event_loop.create_proxy();
+    // No App Nap while printing: macOS slows apps with no visible window,
+    // and WebKit's page with them.
+    #[cfg(target_os = "macos")]
+    let _awake = stay_awake("Printing a page to PDF");
+    let mut shown: Option<(Window, WebView)> = None;
+    let mut result: Option<Result<(), String>> = None;
+    let mut started = false;
+    let out = out.to_path_buf();
+    let began = Instant::now();
+    event_loop.run_return(|event, target, control_flow| {
+        *control_flow = ControlFlow::WaitUntil(Instant::now() + Duration::from_millis(500));
+        // Time limits that don't depend on the page: print what there is
+        // if it never says it has drawn, and give up if printing hangs.
+        if !started && began.elapsed() > PDF_DRAW_LIMIT {
+            let _ = proxy.send_event(PdfEvent::Ready);
+        }
+        if began.elapsed() > PDF_TIME_LIMIT && result.is_none() {
+            result = Some(Err(format!(
+                "the page didn't finish printing within {} s",
+                PDF_TIME_LIMIT.as_secs()
+            )));
+            *control_flow = ControlFlow::Exit;
+            return;
+        }
+        match event {
+            // Made once the loop runs: WebKit doesn't load a page before.
+            Event::NewEvents(StartCause::Init) => match pdf_window(target, url, &proxy) {
+                Ok(made) => shown = Some(made),
+                Err(e) => {
+                    result = Some(Err(e.to_string()));
+                    *control_flow = ControlFlow::Exit;
+                }
+            },
+            Event::UserEvent(PdfEvent::Ready) if !started => {
+                started = true;
+                if let Some((_, webview)) = &shown {
+                    print_webview(webview, &out, proxy.clone());
+                }
+            }
+            #[cfg(target_os = "macos")]
+            Event::UserEvent(PdfEvent::Layout(layout)) => {
+                if let Some((_, webview)) = &shown {
+                    capture_pages(webview, &layout, proxy.clone());
+                }
+            }
+            Event::UserEvent(PdfEvent::Done(done)) => {
+                result = Some(done);
+                *control_flow = ControlFlow::Exit;
+            }
+            _ => {}
+        }
+    });
+    drop(shown);
+    match result {
+        Some(Ok(())) => Ok(()),
+        Some(Err(e)) => anyhow::bail!("the system's web engine couldn't print: {e}"),
+        None => anyhow::bail!("the system's web engine stopped before printing"),
+    }
+}
+
+/// The window `print_pdf` prints from, loading `url`.
+fn pdf_window(
+    target: &EventLoopWindowTarget<PdfEvent>,
+    url: &str,
+    proxy: &EventLoopProxy<PdfEvent>,
+) -> anyhow::Result<(Window, WebView)> {
+    #[cfg_attr(target_os = "macos", allow(unused_mut))]
+    let mut builder = WindowBuilder::new()
+        .with_title("markdown-viewer")
+        // US Letter's width at 96 pixels an inch.
+        .with_inner_size(LogicalSize::new(816.0, 1056.0));
+    #[cfg(windows)]
+    {
+        use tao::platform::windows::WindowBuilderExtWindows;
+        builder = builder
+            .with_skip_taskbar(true)
+            .with_position(LogicalPosition::new(-30000.0, -30000.0));
+    }
+    #[cfg(target_os = "linux")]
+    {
+        use tao::platform::unix::WindowBuilderExtUnix;
+        builder = builder.with_skip_taskbar(true);
+    }
+    let window = builder.build(target)?;
+    // macOS: on screen (WebKit suspends pages it thinks are hidden) but
+    // invisible.
+    see_through(&window);
+    let ready = proxy.clone();
+    let builder = WebViewBuilder::new()
+        .with_url(url)
+        .with_initialization_script(PDF_READY_SCRIPT)
+        .with_ipc_handler(move |req| {
+            if req.body() == "ready" {
+                let _ = ready.send_event(PdfEvent::Ready);
+            }
+        });
+    #[cfg(not(target_os = "linux"))]
+    let webview = builder.build(&window)?;
+    #[cfg(target_os = "linux")]
+    let webview = {
+        use tao::platform::unix::WindowExtUnix;
+        use wry::WebViewBuilderExtUnix;
+        match window.default_vbox() {
+            Some(vbox) => builder.build_gtk(vbox)?,
+            None => builder.build_gtk(window.gtk_window())?,
+        }
+    };
+    Ok((window, webview))
+}
+
+/// Keep the process at full speed (no App Nap) while the returned token
+/// lives.
+#[cfg(target_os = "macos")]
+fn stay_awake(reason: &str) -> Option<objc2::rc::Retained<objc2::runtime::AnyObject>> {
+    use objc2::rc::Retained;
+    use objc2::runtime::AnyObject;
+    use objc2::{class, msg_send};
+    use objc2_foundation::NSString;
+    let reason = NSString::from_str(reason);
+    // NSActivityUserInitiated.
+    let options: u64 = 0x00FF_FFFF;
+    // SAFETY: NSProcessInfo's API; the token is released when dropped,
+    // which ends the activity.
+    unsafe {
+        let info: *mut AnyObject = msg_send![class!(NSProcessInfo), processInfo];
+        let token: Option<Retained<AnyObject>> =
+            msg_send![info, beginActivityWithOptions: options, reason: &*reason];
+        token
+    }
+}
+
+/// Where to cut the page into printed pages: page-sized slices that end
+/// at the top of a block (a paragraph, list item, table row, code line)
+/// where one starts in the lower half, so lines aren't cut in two.
+#[cfg(target_os = "macos")]
+const PAGE_BREAKS_SCRIPT: &str = r#"
+(function () {
+  var W = document.documentElement.clientWidth;
+  var H = Math.round(W * 11 / 8.5);
+  var total = Math.ceil(document.documentElement.scrollHeight);
+  var tops = [];
+  document.querySelectorAll(".markdown-body > *, .markdown-body li, .markdown-body tr, .markdown-body p, .markdown-body .mdv-line, footer")
+    .forEach(function (n) { tops.push(n.getBoundingClientRect().top + window.scrollY); });
+  tops.sort(function (a, b) { return a - b; });
+  var heads = [];
+  document.querySelectorAll(".markdown-body h1, .markdown-body h2, .markdown-body h3, .markdown-body h4")
+    .forEach(function (n) { heads.push(n.getBoundingClientRect().top + window.scrollY); });
+  var slices = [], y = 0;
+  while (y < total - 1) {
+    var end = Math.min(y + H, total);
+    if (y + H < total) {
+      for (var i = tops.length - 1; i >= 0; i--) {
+        if (tops[i] <= y + H && tops[i] > y + H / 2) { end = tops[i]; break; }
+      }
+      // A heading just above the break goes with what follows it.
+      heads.forEach(function (h) { if (h < end && h > end - 80 && h > y + H / 2) end = h; });
+    }
+    slices.push([y, end]);
+    y = end;
+  }
+  return JSON.stringify({ width: W, height: H, slices: slices });
+})()
+"#;
+
+/// Print the page to `out`, then say so with `PdfEvent::Done`. macOS:
+/// WebKit's print operation never finishes for a page that isn't the
+/// user's, so each page-sized slice is captured with `createPDF` and the
+/// slices joined with PDFKit, on pages of one size with margins.
+#[cfg(target_os = "macos")]
+fn print_webview(webview: &WebView, out: &Path, proxy: EventLoopProxy<PdfEvent>) {
+    let p = proxy.clone();
+    let asked = webview.evaluate_script_with_callback(PAGE_BREAKS_SCRIPT, move |json| {
+        // The script's value (a JSON string), as JSON.
+        let layout = serde_json::from_str::<String>(&json)
+            .ok()
+            .and_then(|s| serde_json::from_str::<serde_json::Value>(&s).ok());
+        let _ = p.send_event(match layout {
+            Some(layout) => PdfEvent::Layout(layout),
+            None => PdfEvent::Done(Err(format!("no page layout: {json}"))),
+        });
+    });
+    if let Err(e) = asked {
+        let _ = proxy.send_event(PdfEvent::Done(Err(e.to_string())));
+    }
+    PRINT_TO.with(|t| *t.borrow_mut() = Some(out.to_path_buf()));
+}
+
+#[cfg(target_os = "macos")]
+thread_local! {
+    static PRINT_TO: std::cell::RefCell<Option<PathBuf>> = const { std::cell::RefCell::new(None) };
+}
+
+#[cfg(target_os = "macos")]
+#[link(name = "PDFKit", kind = "framework")]
+unsafe extern "C" {}
+
+/// Capture each slice of `layout` (from `PAGE_BREAKS_SCRIPT`), then join
+/// them into the file `print_webview` was given.
+#[cfg(target_os = "macos")]
+fn capture_pages(webview: &WebView, layout: &serde_json::Value, proxy: EventLoopProxy<PdfEvent>) {
+    use objc2::rc::Retained;
+    use objc2::runtime::AnyObject;
+    use objc2::{class, msg_send};
+    use objc2_foundation::{NSPoint, NSRect, NSSize};
+    use std::cell::RefCell;
+    use std::rc::Rc;
+    use wry::WebViewExtMacOS;
+    let width = layout["width"].as_f64().unwrap_or(816.0);
+    let height = layout["height"].as_f64().unwrap_or(1056.0);
+    let slices: Vec<(f64, f64)> = layout["slices"]
+        .as_array()
+        .map(|a| {
+            a.iter()
+                .filter_map(|s| Some((s[0].as_f64()?, s[1].as_f64()?)))
+                .collect()
+        })
+        .unwrap_or_default();
+    if slices.is_empty() {
+        let _ = proxy.send_event(PdfEvent::Done(Err("an empty page".into())));
+        return;
+    }
+    let Some(out) = PRINT_TO.with(|t| t.borrow_mut().take()) else {
+        return;
+    };
+    let wk = webview.webview();
+    let wk: *mut AnyObject = Retained::as_ptr(&wk) as *mut AnyObject;
+    let count = slices.len();
+    let pages: Rc<RefCell<Vec<Option<Retained<AnyObject>>>>> =
+        Rc::new(RefCell::new(vec![None; count]));
+    let failed = Rc::new(std::cell::Cell::new(false));
+    for (i, (top, bottom)) in slices.into_iter().enumerate() {
+        let pages = pages.clone();
+        let failed = failed.clone();
+        let proxy = proxy.clone();
+        let out = out.clone();
+        let done = block2::RcBlock::new(move |data: *mut AnyObject, _error: *mut AnyObject| {
+            // SAFETY: WebKit hands over the slice's PDF (or nil on failure).
+            match unsafe { Retained::retain(data) } {
+                Some(data) => pages.borrow_mut()[i] = Some(data),
+                None => failed.set(true),
+            }
+            let all = pages.borrow().iter().all(Option::is_some);
+            if failed.get() {
+                let _ = proxy.send_event(PdfEvent::Done(Err("a page couldn't be captured".into())));
+            } else if all {
+                let joined = join_pages(&pages.borrow(), width, height, &out);
+                let _ = proxy.send_event(PdfEvent::Done(joined));
+            }
+        });
+        // SAFETY: WebKit's API, on the main thread; the block is copied by
+        // WebKit and called on the main thread.
+        unsafe {
+            let config: Retained<AnyObject> = msg_send![class!(WKPDFConfiguration), new];
+            let rect = NSRect::new(NSPoint::new(0.0, top), NSSize::new(width, bottom - top));
+            let _: () = msg_send![&*config, setRect: rect];
+            let _: () =
+                msg_send![wk, createPDFWithConfiguration: &*config, completionHandler: &*done];
+        }
+    }
+}
+
+/// One PDF of the slices, each on a page `width` × `height` plus half-inch
+/// margins, at the top of it.
+#[cfg(target_os = "macos")]
+fn join_pages(
+    pages: &[Option<objc2::rc::Retained<objc2::runtime::AnyObject>>],
+    width: f64,
+    height: f64,
+    out: &Path,
+) -> Result<(), String> {
+    use objc2::rc::Retained;
+    use objc2::runtime::AnyObject;
+    use objc2::{class, msg_send};
+    use objc2_foundation::{NSPoint, NSRect, NSSize, NSString};
+    let margin = 36.0;
+    // SAFETY: PDFKit's API with the PDFs WebKit made, on the main thread.
+    unsafe {
+        let doc: Retained<AnyObject> = msg_send![class!(PDFDocument), new];
+        for (i, data) in pages.iter().flatten().enumerate() {
+            let part: objc2::rc::Allocated<AnyObject> = msg_send![class!(PDFDocument), alloc];
+            let part: Option<Retained<AnyObject>> = msg_send![part, initWithData: &**data];
+            let Some(part) = part else {
+                return Err("WebKit's PDF couldn't be read".into());
+            };
+            let page: *mut AnyObject = msg_send![&*part, pageAtIndex: 0usize];
+            if page.is_null() {
+                return Err("an empty page".into());
+            }
+            // The slice at the top of a page of the full size.
+            let media: NSRect = msg_send![page, boundsForBox: 0isize];
+            let h = media.size.height;
+            let bounds = NSRect::new(
+                NSPoint::new(
+                    media.origin.x - margin,
+                    media.origin.y + h - height - margin,
+                ),
+                NSSize::new(width + 2.0 * margin, height + 2.0 * margin),
+            );
+            let _: () = msg_send![page, setBounds: bounds, forBox: 0isize];
+            let _: () = msg_send![page, setBounds: bounds, forBox: 1isize];
+            let _: () = msg_send![&*doc, insertPage: page, atIndex: i];
+        }
+        let path = NSString::from_str(&out.to_string_lossy());
+        let ok: bool = msg_send![&*doc, writeToFile: &*path];
+        if ok {
+            Ok(())
+        } else {
+            Err(format!("couldn't write {}", out.display()))
+        }
+    }
+}
+
+/// Windows: WebView2 prints to PDF itself, laying out pages as Edge does.
+#[cfg(windows)]
+fn print_webview(webview: &WebView, out: &Path, proxy: EventLoopProxy<PdfEvent>) {
+    use webview2_com::Microsoft::Web::WebView2::Win32::{
+        ICoreWebView2_7, ICoreWebView2PrintSettings,
+    };
+    use webview2_com::PrintToPdfCompletedHandler;
+    use windows::core::{HSTRING, Interface};
+    use wry::WebViewExtWindows;
+    let path = HSTRING::from(out.as_os_str());
+    let done = proxy.clone();
+    let started = (|| -> windows::core::Result<()> {
+        let printer: ICoreWebView2_7 = webview.webview().cast()?;
+        let handler = PrintToPdfCompletedHandler::create(Box::new(move |result, ok| {
+            let printed = if result.is_ok() && ok {
+                Ok(())
+            } else {
+                Err("WebView2 couldn't print the page".to_string())
+            };
+            let _ = done.send_event(PdfEvent::Done(printed));
+            Ok(())
+        }));
+        // SAFETY: WebView2's API on its own thread (the event loop's).
+        unsafe { printer.PrintToPdf(&path, None::<&ICoreWebView2PrintSettings>, &handler) }
+    })();
+    if let Err(e) = started {
+        let _ = proxy.send_event(PdfEvent::Done(Err(e.to_string())));
+    }
+}
+
+/// Linux: WebKitGTK's print operation, to a file.
+#[cfg(target_os = "linux")]
+fn print_webview(webview: &WebView, out: &Path, proxy: EventLoopProxy<PdfEvent>) {
+    use webkit2gtk::PrintOperationExt;
+    use wry::WebViewExtUnix;
+    let op = webkit2gtk::PrintOperation::new(&webview.webview());
+    let settings = gtk::PrintSettings::new();
+    settings.set_printer("Print to File");
+    settings.set("output-uri", Some(&crate::platform::file_url(out)));
+    settings.set("output-file-format", Some("pdf"));
+    op.set_print_settings(&settings);
+    let finished = proxy.clone();
+    op.connect_finished(move |_| {
+        let _ = finished.send_event(PdfEvent::Done(Ok(())));
+    });
+    op.connect_failed(move |_, error| {
+        let _ = proxy.send_event(PdfEvent::Done(Err(error.to_string())));
+    });
+    op.print();
 }
 
 /// Tests only: collect the page's errors, and once it has drawn (its
@@ -934,6 +1463,102 @@ fn see_through(window: &Window) {
     }
 }
 
+#[cfg(target_os = "macos")]
+thread_local! {
+    /// The NSMenu `applicationDockMenu:` answers with.
+    static DOCK_MENU: std::cell::Cell<*mut std::ffi::c_void> =
+        const { std::cell::Cell::new(std::ptr::null_mut()) };
+}
+
+/// Give the Dock icon's menu the recent files: AppKit asks the app's
+/// delegate (tao's) for it with `applicationDockMenu:`, which we add to its
+/// class. AppKit adds the open windows below.
+#[cfg(target_os = "macos")]
+fn install_dock_menu(dock: &Submenu) {
+    use muda::ContextMenu as _;
+    use objc2::runtime::{AnyClass, AnyObject, Imp, Sel};
+    use objc2::{MainThreadMarker, sel};
+    use objc2_app_kit::NSApplication;
+    unsafe extern "C-unwind" fn dock_menu(
+        _this: *mut AnyObject,
+        _cmd: Sel,
+        _app: *mut AnyObject,
+    ) -> *mut AnyObject {
+        DOCK_MENU.with(|m| m.get()).cast()
+    }
+    let Some(mtm) = MainThreadMarker::new() else {
+        return;
+    };
+    DOCK_MENU.with(|m| m.set(dock.ns_menu()));
+    let Some(delegate) = NSApplication::sharedApplication(mtm).delegate() else {
+        return;
+    };
+    let object: *const AnyObject = objc2::rc::Retained::as_ptr(&delegate).cast();
+    // SAFETY: the delegate's own class; the method has the signature
+    // AppKit calls it with (returns an NSMenu, takes the NSApplication).
+    unsafe {
+        let class = objc2::ffi::object_getClass(object) as *mut AnyClass;
+        let imp: Imp = std::mem::transmute::<
+            unsafe extern "C-unwind" fn(*mut AnyObject, Sel, *mut AnyObject) -> *mut AnyObject,
+            Imp,
+        >(dock_menu);
+        objc2::ffi::class_replaceMethod(class, sel!(applicationDockMenu:), imp, c"@@:@".as_ptr());
+    }
+}
+
+#[cfg(not(target_os = "macos"))]
+fn install_dock_menu(_dock: &Submenu) {}
+
+/// Tests: how many items the Dock menu has, asked the way AppKit asks.
+fn dock_menu_items() -> isize {
+    #[cfg(target_os = "macos")]
+    {
+        use objc2::runtime::AnyObject;
+        use objc2::{MainThreadMarker, msg_send};
+        use objc2_app_kit::NSApplication;
+        let Some(mtm) = MainThreadMarker::new() else {
+            return -1;
+        };
+        let app = NSApplication::sharedApplication(mtm);
+        let Some(delegate) = app.delegate() else {
+            return -1;
+        };
+        let delegate: *const AnyObject = objc2::rc::Retained::as_ptr(&delegate).cast();
+        let app: *const AnyObject = objc2::rc::Retained::as_ptr(&app).cast();
+        // SAFETY: the method install_dock_menu added, and NSMenu's count.
+        unsafe {
+            let menu: *mut AnyObject = msg_send![delegate, applicationDockMenu: app];
+            if menu.is_null() {
+                return -1;
+            }
+            msg_send![menu, numberOfItems]
+        }
+    }
+    #[cfg(not(target_os = "macos"))]
+    -1
+}
+
+/// The window icon on Windows and Linux (the title bar, taskbar and
+/// window switcher); macOS shows the app's icon instead (`set_dock_icon`).
+fn window_icon() -> Option<tao::window::Icon> {
+    #[cfg(not(target_os = "macos"))]
+    {
+        static PNG: &[u8] = include_bytes!("../assets/icon-64.png");
+        let mut reader = png::Decoder::new(std::io::Cursor::new(PNG))
+            .read_info()
+            .ok()?;
+        let mut rgba = vec![0; reader.output_buffer_size()?];
+        let info = reader.next_frame(&mut rgba).ok()?;
+        if info.color_type != png::ColorType::Rgba || info.bit_depth != png::BitDepth::Eight {
+            return None;
+        }
+        rgba.truncate(info.buffer_size());
+        tao::window::Icon::from_rgba(rgba, info.width, info.height).ok()
+    }
+    #[cfg(target_os = "macos")]
+    None
+}
+
 /// The app's icon in the Dock (a bare program has a generic one).
 #[cfg(target_os = "macos")]
 fn set_dock_icon() {
@@ -957,6 +1582,11 @@ struct Menus {
     #[cfg_attr(target_os = "macos", allow(dead_code))]
     menu: Menu,
     recent: Submenu,
+    /// Window > Keep on Top, showing the focused window's state.
+    on_top: CheckMenuItem,
+    /// The Dock's menu (macOS): the recent files.
+    #[cfg_attr(not(target_os = "macos"), allow(dead_code))]
+    dock: Submenu,
 }
 
 fn item(id: &str, text: &str, accel: Option<(Modifiers, Code)>) -> MenuItem {
@@ -1035,6 +1665,13 @@ impl Menus {
             &P::select_all(None),
             &P::separator(),
             &item("find", "&Find…", Some((cmd, Code::KeyF))),
+            &item("find-next", "Find &Next", Some((cmd, Code::KeyG))),
+            &item("find-previous", "Find Pre&vious", Some((shift, Code::KeyG))),
+            &item(
+                "search-files",
+                "&Search Files…",
+                Some((cmd | Modifiers::ALT, Code::KeyF)),
+            ),
         ]);
 
         let view = Submenu::new("&View", true);
@@ -1062,8 +1699,20 @@ impl Menus {
             &item("reload", "&Reload", Some((cmd, Code::KeyR))),
         ]);
 
+        let on_top = CheckMenuItem::with_id(
+            "on-top",
+            "Keep on &Top",
+            true,
+            false,
+            Some(Accelerator::new(cmd | Modifiers::ALT, Code::KeyT)),
+        );
         let window = Submenu::new("&Window", true);
-        let _ = window.append_items(&[&P::minimize(None), &P::maximize(None)]);
+        let _ = window.append_items(&[
+            &P::minimize(None),
+            &P::maximize(None),
+            &P::separator(),
+            &on_top,
+        ]);
         if mac {
             let _ = window.append_items(&[&P::separator(), &P::bring_all_to_front(None)]);
         }
@@ -1086,7 +1735,12 @@ impl Menus {
         }
         #[cfg(windows)]
         HACCEL.with(|h| h.set(menu.haccel()));
-        Self { menu, recent }
+        Self {
+            menu,
+            recent,
+            on_top,
+            dock: Submenu::new("Dock", true),
+        }
     }
 
     /// Give a new window the menu bar (macOS has one for the app), in
@@ -1151,6 +1805,12 @@ mod tests {
         assert_eq!(origin("http://127.0.0.1:5000"), "http://127.0.0.1:5000");
     }
 
+    #[cfg(not(target_os = "macos"))]
+    #[test]
+    fn the_window_icon_decodes() {
+        assert!(window_icon().is_some());
+    }
+
     #[test]
     fn files_for_addresses() {
         let root = Path::new("/r");
@@ -1182,6 +1842,7 @@ mod tests {
             width: 800.0,
             height: 600.0,
             at: 0,
+            on_top: false,
         };
         assert!(on_screen(&at(100.0, 50.0), &screens));
         assert!(on_screen(&at(2000.0, 100.0), &screens), "second screen");

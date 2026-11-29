@@ -225,6 +225,27 @@ small viewer UI: toolbar, contents/files sidebar, keyboard shortcuts.
   `transition:` is also presented and moved on a slide, reporting its
   animations (`slides`). Check menus, dialogs
   and dropping by hand (`--native --watch`).
+  Also here: Keep on Top (`WindowPlace::on_top`); sessions (windows open on
+  quit, per root, in `Prefs::sessions`, reopened after the first window);
+  macOS tabs (`tabbing_identifier`, `native_tabs` adds new windows with
+  `addTabbedWindow:`); the Dock menu (`applicationDockMenu:` added to tao's
+  delegate class, answered with muda's NSMenu); window icons
+  (`assets/icon-64.png`). Find in the page is ui.js's (`window.mdvFind`,
+  the CSS Custom Highlight API), since the engines don't expose theirs.
+  `print_pdf` is `--pdf` without Chrome (pdf.rs serves the page from
+  127.0.0.1, as WebKit won't load `file://` in a hidden window): its own
+  `run_return` loop and a window created once the loop runs; macOS
+  captures page-sized slices with `createPDF` (WebKit's print operation
+  never finishes) and joins them with PDFKit, Windows uses WebView2's
+  `PrintToPdf`, Linux WebKitGTK's print operation. Time limits keep a
+  stuck page from hanging it; `MARKDOWN_VIEWER_PDF_ENGINE=native` forces it.
+- `src/tray.rs`: `--tray`, a tray-icon menu of the running viewers
+  (`instances::running`, rechecked every 3 s off the event loop): Show
+  (`send_window`, else the browser) and Stop (`POST /__mdv/stop` with
+  `X-MDV`, which calls `request_stop`).
+- `src/explorer.rs` (Windows): `--install-explorer`, a ProgID and an
+  Applications entry under `HKCU\Software\Classes` and `OpenWithProgids`
+  for each extension. `MARKDOWN_VIEWER_REGISTRY_ROOT` moves it (tests).
 - `src/browser.rs`: opens the page as an app window (`--app=` for Chromium),
   a new window (`--new-window` for Chromium/Firefox, AppleScript for Safari)
   or a tab, falling back in that order. Finds the default browser via
@@ -378,7 +399,8 @@ small viewer UI: toolbar, contents/files sidebar, keyboard shortcuts.
   the page's `mdv-native-report`, and capture the window by the handle in
   `mdv-native-window` (macOS, Windows) or its title (Linux). The title bar
   takes the page's theme (ui.js posts `theme:NAME`), so no system setting
-  changes.
+  changes. `docs/compare-shots.py` (standard library only) puts how much
+  each shot changed from the committed one in the workflow's summary.
 - `docs/demo.sh`: the README demo GIFs (`docs/demo-{light,dark}.gif`), an
   editor and the viewer side by side. `tests/demo.rs` (an ignored test)
   records the frames: it types `docs/demo/typed.md` into a copy of
@@ -390,7 +412,10 @@ small viewer UI: toolbar, contents/files sidebar, keyboard shortcuts.
   and install instructions in step with the README.
 - `packaging/package.sh`: packages a release build (tarball with
   completions and man page; `.deb` and `.rpm` on Linux), used by both the
-  release workflow and CI.
+  release workflow and CI. `package.sh TARGET native` packages the Linux
+  build with `--features native` (built into `target/native`) as
+  `markdown-viewer-native` (a cargo-deb variant; no `.rpm`). Releases have
+  28 files.
 - `packaging/homebrew/formula.sh`: generates the Homebrew formula for a release.
 - `packaging/package.ps1`: the Windows counterpart of `package.sh` (a zip).
 - `packaging/scoop/manifest.sh`: generates the Scoop manifest for

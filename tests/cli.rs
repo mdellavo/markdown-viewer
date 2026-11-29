@@ -2900,6 +2900,83 @@ fn window_requests_need_a_native_viewer() {
     assert!(no_header.starts_with("HTTP/1.1 403"), "{no_header}");
 }
 
+/// `--tray`'s Stop: only with the header pages and launches send, and then
+/// the viewer shuts down as on Ctrl-C.
+#[test]
+fn viewers_can_be_asked_to_stop() {
+    let dir = tempfile::tempdir().unwrap();
+    let md = dir.path().join("doc.md");
+    std::fs::write(&md, "# Doc\n").unwrap();
+    let mut child = mdv()
+        .arg("--watch")
+        .arg("--no-open")
+        .arg(&md)
+        .stdout(Stdio::piped())
+        .spawn()
+        .unwrap();
+    let mut stdout = BufReader::new(child.stdout.take().unwrap());
+    let mut first = String::new();
+    stdout.read_line(&mut first).unwrap();
+    let addr = first
+        .split(" at http://")
+        .nth(1)
+        .unwrap()
+        .trim()
+        .trim_end_matches('/')
+        .to_string();
+    let mut child = Running(child);
+    let no_header = http(
+        &addr,
+        &format!(
+            "POST /__mdv/stop HTTP/1.1\r\nHost: {addr}\r\nContent-Length: 2\r\nConnection: close\r\n\r\n{{}}"
+        ),
+    );
+    assert!(no_header.starts_with("HTTP/1.1 403"), "{no_header}");
+    assert!(post(&addr, "/__mdv/stop", "{}").starts_with("HTTP/1.1 204"));
+    let deadline = Instant::now() + Duration::from_secs(10);
+    let status = loop {
+        if let Some(status) = child.0.try_wait().unwrap() {
+            break status;
+        }
+        assert!(Instant::now() < deadline, "still running");
+        std::thread::sleep(Duration::from_millis(100));
+    };
+    assert!(status.success());
+}
+
+/// `--pdf` without Chrome: the system's web engine prints it.
+#[cfg(mdv_native)]
+#[test]
+fn pdfs_print_through_the_native_engine() {
+    if cfg!(target_os = "linux")
+        && std::env::var_os("DISPLAY").is_none()
+        && std::env::var_os("WAYLAND_DISPLAY").is_none()
+    {
+        eprintln!("skipped: no display");
+        return;
+    }
+    let dir = tempfile::tempdir().unwrap();
+    let out = dir.path().join("gfm.pdf");
+    let run = mdv()
+        .env("MARKDOWN_VIEWER_PDF_ENGINE", "native")
+        .arg("tests/fixtures/gfm.md")
+        .arg("--pdf")
+        .arg(&out)
+        .output()
+        .unwrap();
+    assert!(
+        run.status.success(),
+        "{}",
+        String::from_utf8_lossy(&run.stderr)
+    );
+    let pdf = std::fs::read(&out).unwrap();
+    assert!(pdf.starts_with(b"%PDF"), "a PDF");
+    // Page objects, not the page tree ("/Pages").
+    let text = String::from_utf8_lossy(&pdf).replace("/Type/", "/Type /");
+    let pages = text.matches("/Type /Page").count() - text.matches("/Type /Pages").count();
+    assert!(pages >= 2, "pages: {pages}");
+}
+
 #[cfg(not(mdv_native))]
 #[test]
 fn native_windows_need_a_native_build() {
@@ -2943,8 +3020,13 @@ fn native_windows_show_pages_in_the_system_web_engine() {
         .trim_end_matches('/')
         .to_string();
     let (tx, rx) = std::sync::mpsc::channel();
+    let dock = std::sync::Arc::new(std::sync::Mutex::new(None::<i64>));
+    let dock_seen = dock.clone();
     std::thread::spawn(move || {
         for line in BufReader::new(stderr).lines().map_while(Result::ok) {
+            if let Some(n) = line.strip_prefix("mdv-native-dock ") {
+                *dock_seen.lock().unwrap() = n.trim().parse().ok();
+            }
             if let Some(json) = line.strip_prefix("mdv-native-report ") {
                 let _ = tx.send(serde_json::from_str::<serde_json::Value>(json).unwrap());
             }
@@ -2956,6 +3038,11 @@ fn native_windows_show_pages_in_the_system_web_engine() {
             .clone()
     };
     let main = report("the first window");
+    if cfg!(target_os = "macos") {
+        // The Dock menu lists the recent files (this one, recorded on launch).
+        let dock = *dock.lock().unwrap();
+        assert!(dock.is_some_and(|n| n >= 1), "Dock menu items: {dock:?}");
+    }
     assert_eq!(main["native"], true, "{main}");
     assert_eq!(main["ui"], true, "the viewer UI runs: {main}");
     assert_eq!(main["nav"], 0, "the Go menu replaces the buttons: {main}");
@@ -3009,4 +3096,78 @@ fn native_windows_show_pages_in_the_system_web_engine() {
         }
         assert_eq!(slides["during"], 2, "both slides while moving: {shown}");
     }
+}
+
+/// Explorer's Open With (Windows), in a sandbox of the registry: installed,
+/// then removed without a trace.
+#[cfg(windows)]
+#[test]
+fn explorer_integration_installs_and_uninstalls() {
+    let root = format!(r"Software\MarkdownViewerTest{}\Classes", std::process::id());
+    let reg = |args: &[&str]| {
+        Command::new("reg")
+            .args(args)
+            .output()
+            .map(|o| {
+                (
+                    o.status.success(),
+                    String::from_utf8_lossy(&o.stdout).into_owned(),
+                )
+            })
+            .unwrap()
+    };
+    let key = |rest: &str| format!(r"HKCU\{root}\{rest}");
+    let out = mdv()
+        .env("MARKDOWN_VIEWER_REGISTRY_ROOT", &root)
+        .arg("--install-explorer")
+        .output()
+        .unwrap();
+    assert!(
+        out.status.success(),
+        "{}",
+        String::from_utf8_lossy(&out.stderr)
+    );
+    let (ok, command) = reg(&[
+        "query",
+        &key(r"MarkdownViewer.Document\shell\open\command"),
+        "/ve",
+    ]);
+    assert!(
+        ok && command.contains("markdown-viewer") && command.contains("%1"),
+        "{command}"
+    );
+    let (ok, offered) = reg(&["query", &key(r".md\OpenWithProgids")]);
+    assert!(
+        ok && offered.contains("MarkdownViewer.Document"),
+        "{offered}"
+    );
+    let (ok, _) = reg(&[
+        "query",
+        &key(r"Applications\markdown-viewer.exe\SupportedTypes"),
+        "/v",
+        ".csv",
+    ]);
+    assert!(ok, "CSV supported");
+
+    let out = mdv()
+        .env("MARKDOWN_VIEWER_REGISTRY_ROOT", &root)
+        .arg("--uninstall-explorer")
+        .output()
+        .unwrap();
+    assert!(out.status.success());
+    assert!(
+        !reg(&["query", &key("MarkdownViewer.Document")]).0,
+        "document type removed"
+    );
+    assert!(
+        !reg(&["query", &key(r"Applications\markdown-viewer.exe")]).0,
+        "program removed"
+    );
+    let (_, offered) = reg(&["query", &key(r".md\OpenWithProgids")]);
+    assert!(!offered.contains("MarkdownViewer.Document"), "{offered}");
+    let _ = reg(&[
+        "delete",
+        &format!(r"HKCU\Software\MarkdownViewerTest{}", std::process::id()),
+        "/f",
+    ]);
 }

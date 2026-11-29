@@ -50,6 +50,7 @@ jobs:
       - name: Install WebKitGTK and Xvfb
         run: sudo apt-get update && sudo apt-get install -y libwebkit2gtk-4.1-dev libgtk-3-dev xvfb
       - run: cargo clippy --all-targets --locked --features native -- -D warnings
+      - run: xvfb-run -a cargo test --locked --features native --bins
       - run: xvfb-run -a cargo test --locked --features native --test cli native
 
   # The same builds and packages as a release, so problems (a retired
@@ -82,6 +83,15 @@ jobs:
       - run: cargo build --release --locked --target ${{ matrix.target }}
       - run: packaging/package.sh ${{ matrix.target }}
         if: runner.os != 'Windows'
+      # Linux also gets a build with native windows (WebKitGTK), packaged
+      # as markdown-viewer-native.
+      - name: Build and package the native-windows variant
+        if: runner.os == 'Linux'
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y libwebkit2gtk-4.1-dev libgtk-3-dev
+          cargo build --release --locked --target ${{ matrix.target }} --features native --target-dir target/native
+          packaging/package.sh ${{ matrix.target }} native
       - run: pwsh packaging/package.ps1 ${{ matrix.target }}
         if: runner.os == 'Windows'
       - name: Unzip and run the Windows build
@@ -102,6 +112,13 @@ jobs:
           test -f /usr/share/bash-completion/completions/markdown-viewer
           test -f /usr/share/applications/markdown-viewer.desktop
           test -f /usr/share/icons/hicolor/scalable/apps/markdown-viewer.svg
+          printf '# Hello\n' | markdown-viewer - -o - | grep -q '<h1'
+      - name: Install the native .deb (replacing the plain one) and run it
+        if: runner.os == 'Linux'
+        run: |
+          sudo apt-get install -y ./dist/markdown-viewer-native_*.deb
+          dpkg -s markdown-viewer-native | grep -q 'Depends:.*webkit2gtk'
+          markdown-viewer --version
           printf '# Hello\n' | markdown-viewer - -o - | grep -q '<h1'
       - name: Check the Homebrew formula generator
         if: matrix.target == 'x86_64-unknown-linux-gnu'
