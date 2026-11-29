@@ -11,8 +11,24 @@
   --shadow: 0 8px 30px rgba(31, 35, 40, 0.12);
 }
 
+/* Dark: the system's choice, unless the switch picked one (theme.js sets data-theme). */
+:root[data-theme="dark"] {
+  color-scheme: dark;
+  --bg: #0d1117;
+  --bg-alt: #151b23;
+  --fg: #f0f6fc;
+  --muted: #9198a1;
+  --border: #3d444d;
+  --accent: #4493f8;
+  --accent-fg: #0d1117;
+  --code-bg: #151b23;
+  --hero-from: #161b22;
+  --shadow: 0 8px 30px rgba(0, 0, 0, 0.5);
+}
+:root[data-theme="light"] { color-scheme: light; }
+
 @media (prefers-color-scheme: dark) {
-  :root {
+  :root:not([data-theme="light"]) {
     --bg: #0d1117;
     --bg-alt: #151b23;
     --fg: #f0f6fc;
@@ -83,6 +99,30 @@ pre .p { color: var(--muted); user-select: none; }
 .nav nav a { color: var(--muted); }
 .nav nav a:hover { color: var(--fg); text-decoration: none; }
 .nav nav a.gh { color: var(--fg); font-weight: 600; }
+.nav-end { display: flex; align-items: center; gap: 20px; }
+.theme-toggle {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 32px;
+  height: 32px;
+  padding: 0;
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  background: transparent;
+  color: var(--muted);
+  cursor: pointer;
+}
+.theme-toggle:hover { color: var(--fg); border-color: var(--muted); }
+.theme-toggle svg { width: 16px; height: 16px; fill: currentColor; }
+/* Show the icon of the theme a click switches to. */
+.theme-toggle .sun { display: none; }
+:root[data-theme="dark"] .theme-toggle .sun { display: block; }
+:root[data-theme="dark"] .theme-toggle .moon { display: none; }
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme="light"]) .theme-toggle .sun { display: block; }
+  :root:not([data-theme="light"]) .theme-toggle .moon { display: none; }
+}
 
 /* Hero */
 .hero {
