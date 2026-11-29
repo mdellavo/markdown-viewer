@@ -6,6 +6,10 @@ and this project uses [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
 
+### Changed
+
+- Native windows' title bars follow the page's light or dark theme.
+
 ## [0.18.1] - 2026-11-29
 
 ### Fixed

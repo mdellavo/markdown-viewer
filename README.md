@@ -610,8 +610,9 @@ have them).
   in that same app, rather than starting another.
 - Links to other pages stay in the window; web links open in your browser.
 - Drop Markdown, CSV or TSV files, or folders, on a window to open them.
-- The window's title is the page's. The toolbar loses its back, forward
-  and reload buttons, which are in the **Go** menu.
+- The window's title is the page's, and its title bar follows the page's
+  light or dark theme. The toolbar loses its back, forward and reload
+  buttons, which are in the **Go** menu.
 - Closing the last window stops the viewer 5 seconds later, as in a
   browser; quitting (⌘Q, or Ctrl+Q), Ctrl-C or `kill` stop it straight
   away, cleanly. With `--keep-running` it stays in the Dock with no
@@ -894,6 +895,13 @@ are refreshed for each release (needs Chrome, and ffmpeg for the demo):
 ```sh
 cargo build && docs/screenshots.sh && docs/demo.sh
 ```
+
+Screenshots of a native window, title bar included, come from
+`docs/platform-shot.sh` (macOS, and Linux with `--features native`, ImageMagick
+and `xdotool`) and `docs/platform-shot.ps1` (Windows). They write
+`docs/platform-<os>-{light,dark}.png`. On macOS the terminal needs Screen
+Recording permission. The **Platform screenshots** workflow, run by hand
+from the Actions tab, takes all three on GitHub's machines and uploads them.
 
 Releases are built by GitHub Actions when a `v*` tag is pushed; see
 [AGENTS.md](AGENTS.md#releasing).

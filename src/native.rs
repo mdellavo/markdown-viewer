@@ -102,6 +102,21 @@ fn testing() -> bool {
     std::env::var_os("MARKDOWN_VIEWER_NATIVE_TEST").is_some()
 }
 
+/// Screenshots (`MARKDOWN_VIEWER_NATIVE_TEST=shot`, docs/platform-shot.sh):
+/// reports as in tests, but ordinary, visible windows in front.
+fn shooting() -> bool {
+    std::env::var_os("MARKDOWN_VIEWER_NATIVE_TEST").is_some_and(|v| v == "shot")
+}
+
+/// The window frame's theme for the viewer's (`auto`: the system's).
+fn frame_theme(name: &str) -> Option<tao::window::Theme> {
+    match name {
+        "light" => Some(tao::window::Theme::Light),
+        "dark" => Some(tao::window::Theme::Dark),
+        _ => None,
+    }
+}
+
 #[cfg(windows)]
 thread_local! {
     /// The menu bar's keyboard shortcuts, for the message hook.
@@ -141,7 +156,7 @@ impl NativeApp {
         #[cfg(target_os = "macos")]
         {
             use tao::platform::macos::{ActivationPolicy, EventLoopExtMacOS};
-            if testing() {
+            if testing() && !shooting() {
                 // No Dock icon, and never take the focus.
                 event_loop.set_activation_policy(ActivationPolicy::Accessory);
             } else {
@@ -186,6 +201,7 @@ impl NativeApp {
             recent: Vec::new(),
             context: WebContext::new(data),
             testing: testing(),
+            shot: shooting(),
         };
         self.event_loop.run(move |event, target, control_flow| {
             *control_flow = ControlFlow::Wait;
@@ -294,6 +310,8 @@ struct App {
     /// program's folder, which may not be writable).
     context: WebContext,
     testing: bool,
+    /// Screenshots: visible windows, in front.
+    shot: bool,
 }
 
 impl App {
@@ -417,7 +435,23 @@ impl App {
     fn message(&mut self, id: WindowId, msg: &str) {
         if msg == "close" {
             self.close(id);
+        } else if let Some(name) = msg.strip_prefix("theme:") {
+            // The page's theme, for the title bar (ui.js, on load and when
+            // it changes).
+            if let Some(w) = self.window(id) {
+                w.window.set_theme(frame_theme(name));
+            }
         } else if self.testing && msg.starts_with("{\"report\"") {
+            // The window's system handle first, for screenshot scripts,
+            // which want it active (coloured window buttons) and in front.
+            if let Some(w) = self.window(id) {
+                if self.shot {
+                    #[cfg(target_os = "macos")]
+                    activate_app();
+                    w.window.set_focus();
+                }
+                eprintln!("mdv-native-window {}", handle(&w.window));
+            }
             eprintln!("mdv-native-report {msg}");
         }
     }
@@ -530,7 +564,7 @@ impl App {
 
     fn open(&mut self, target: &EventLoopWindowTarget<UserEvent>, page: &str, file: PathBuf) {
         if let Some(w) = self.open.get(&file) {
-            if !self.testing {
+            if !self.testing || self.shot {
                 w.window.set_focus();
             }
             return;
@@ -584,8 +618,15 @@ impl App {
             .filter(|p| on_screen(p, &monitors))
         });
         let place = place.or_else(|| saved.get("").copied().filter(|p| on_screen(p, &monitors)));
+        // The page says its theme once loaded; start with the remembered one.
+        let theme = Prefs::load().theme.and_then(|t| match t {
+            crate::theme::Theme::Light => Some(tao::window::Theme::Light),
+            crate::theme::Theme::Dark => Some(tao::window::Theme::Dark),
+            crate::theme::Theme::Auto => None,
+        });
         let mut builder = WindowBuilder::new()
             .with_title("markdown-viewer")
+            .with_theme(theme)
             .with_inner_size(LogicalSize::new(980.0, 820.0));
         if let Some(p) = place {
             builder = builder
@@ -595,7 +636,7 @@ impl App {
         let Ok(window) = builder.build(target) else {
             return;
         };
-        if self.testing {
+        if self.testing && !self.shot {
             see_through(&window);
         }
         self.menus.attach(&window);
@@ -664,7 +705,7 @@ impl App {
         let Ok(webview) = webview else {
             return;
         };
-        if !self.testing {
+        if !self.testing || self.shot {
             window.set_focus();
         }
         self.focused = Some(id);
@@ -829,6 +870,43 @@ fn on_screen(p: &WindowPlace, monitors: &[(f64, f64, f64, f64)]) -> bool {
         && monitors
             .iter()
             .any(|&(mx, my, mw, mh)| x >= mx && x < mx + mw && y >= my && y < my + mh)
+}
+
+/// Bring the app to the front, even from a background launch.
+#[cfg(target_os = "macos")]
+fn activate_app() {
+    use objc2::MainThreadMarker;
+    use objc2_app_kit::NSApplication;
+    if let Some(mtm) = MainThreadMarker::new() {
+        #[allow(deprecated)]
+        NSApplication::sharedApplication(mtm).activateIgnoringOtherApps(true);
+    }
+}
+
+/// The window's handle on this system, for capturing it: its window number
+/// on macOS (`screencapture -l`), its HWND on Windows, 0 on Linux (scripts
+/// find it by title there).
+fn handle(window: &Window) -> i64 {
+    #[cfg(target_os = "macos")]
+    {
+        use objc2::msg_send;
+        use objc2::runtime::AnyObject;
+        use tao::platform::macos::WindowExtMacOS;
+        let ns = window.ns_window() as *mut AnyObject;
+        // SAFETY: tao's own NSWindow, on the main thread.
+        let number: isize = unsafe { msg_send![ns, windowNumber] };
+        number as i64
+    }
+    #[cfg(windows)]
+    {
+        use tao::platform::windows::WindowExtWindows;
+        window.hwnd() as i64
+    }
+    #[cfg(target_os = "linux")]
+    {
+        let _ = window;
+        0
+    }
 }
 
 /// Tests: a window that's on screen (web engines suspend pages they think

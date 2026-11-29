@@ -368,6 +368,15 @@ small viewer UI: toolbar, contents/files sidebar, keyboard shortcuts.
 - `docs/screenshot.md` and `docs/screenshots.sh`: the README screenshots.
   Run `cargo build && docs/screenshots.sh` after visible UI changes and
   check the images before committing them.
+- `docs/platform-shot.sh` and `docs/platform-shot.ps1`: native-window
+  screenshots (`docs/platform-<os>-{light,dark}.png`), run on CI by the
+  manual `platform-shots.yml` workflow. They start the viewer with
+  `MARKDOWN_VIEWER_NATIVE_TEST=shot` (visible windows, in front) and an
+  isolated state file that sets the theme and the window's place, wait for
+  the page's `mdv-native-report`, and capture the window by the handle in
+  `mdv-native-window` (macOS, Windows) or its title (Linux). The title bar
+  takes the page's theme (ui.js posts `theme:NAME`), so no system setting
+  changes.
 - `docs/demo.sh`: the README demo GIFs (`docs/demo-{light,dark}.gif`), an
   editor and the viewer side by side. `tests/demo.rs` (an ignored test)
   records the frames: it types `docs/demo/typed.md` into a copy of

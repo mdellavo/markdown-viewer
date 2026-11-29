@@ -518,6 +518,7 @@
   // The theme setting also switches this page (and is remembered, as with t).
   function applyTheme(name) {
     root.setAttribute("data-mdv-theme", name);
+    tellWindowTheme();
     updateThemeButton();
     retheme();
     savePrefs({ theme: name });
@@ -621,9 +622,14 @@
       Promise.resolve().then(f).catch(function (e) { console.error("markdown-viewer:", e); });
     });
   }
+  // The viewer's own windows match their title bar to the page.
+  function tellWindowTheme() {
+    if (window.mdvNative && window.ipc) window.ipc.postMessage("theme:" + theme());
+  }
   function cycleTheme() {
     var next = THEMES[(THEMES.indexOf(theme()) + 1) % THEMES.length];
     root.setAttribute("data-mdv-theme", next);
+    tellWindowTheme();
     updateThemeButton();
     retheme();
     savePrefs({ theme: next });
@@ -633,6 +639,7 @@
     if (theme() === "auto") retheme();
   });
   updateThemeButton();
+  tellWindowTheme();
 
   // ---- Sidebar -----------------------------------------------------------
   function sidebarOpen() { return root.classList.contains("mdv-sidebar-open"); }
