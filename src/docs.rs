@@ -255,7 +255,27 @@ impl Docs {
         self.renders.load(std::sync::atomic::Ordering::SeqCst)
     }
 
+    /// A document's HTML. A bug that panics while rendering shows as an
+    /// error on the page, rather than taking the viewer's locks with it.
     fn render(&self, doc: &Path) -> Result<String> {
+        match std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| self.render_file(doc))) {
+            Ok(result) => result,
+            Err(panic) => {
+                let why = panic
+                    .downcast_ref::<String>()
+                    .map(String::as_str)
+                    .or_else(|| panic.downcast_ref::<&str>().copied())
+                    .unwrap_or("unknown error");
+                Ok(format!(
+                    "<div class=\"markdown-alert markdown-alert-caution\"><p>markdown-viewer \
+                     couldn't render this file (a bug: {}). Please report it.</p></div>",
+                    crate::render::escape_text(why)
+                ))
+            }
+        }
+    }
+
+    fn render_file(&self, doc: &Path) -> Result<String> {
         self.renders
             .fetch_add(1, std::sync::atomic::Ordering::SeqCst);
         if doc.is_dir() {

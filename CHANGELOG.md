@@ -6,6 +6,14 @@ and this project uses [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
 
+### Fixed
+
+- Pages with a paragraph starting with certain non-ASCII text (such as
+  "Settings… (⌘,)", in markdown-viewer's own README) stayed on
+  "Rendering…": the table-of-contents check failed on them, and the viewer
+  then couldn't show that file again until restarted. A file that can't be
+  rendered now shows an error on the page instead.
+
 ## [0.18.0] - 2026-11-29
 
 ### Added

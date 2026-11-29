@@ -43,7 +43,11 @@ fn find_markers(html: &str) -> Vec<Marker> {
                 break;
             };
             let after = &rest[open_end + 1..];
-            if after.len() >= 9 && after[..9].eq_ignore_ascii_case("[TOC]</p>") {
+            // `get`: the paragraph may start with any text ("Settings…").
+            if after
+                .get(..9)
+                .is_some_and(|s| s.eq_ignore_ascii_case("[TOC]</p>"))
+            {
                 let tag = &rest[..open_end];
                 markers.push(Marker {
                     start: at,
@@ -206,6 +210,19 @@ fn attr(tag: &str, name: &str) -> Option<String> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn paragraphs_starting_with_any_text_are_not_markers() {
+        // "…" straddles the ninth byte, where a `[TOC]</p>` would end.
+        for html in [
+            "<p>Settings… (⌘,) is here.</p>",
+            "<p>日本語のテキスト</p>",
+            "<p>é</p>",
+        ] {
+            assert!(find_markers(html).is_empty(), "{html}");
+        }
+        assert_eq!(find_markers("<p>[toc]</p>").len(), 1);
+    }
 
     const DOC: &str = "<h1 id=\"title\">Title</h1>\n<p data-sourcepos=\"3:1-3:5\">[TOC]</p>\n\
         <h2 id=\"a\">A<a class=\"anchor\"></a></h2>\n<h3 id=\"a1\">A &amp; 1</h3>\n\
