@@ -6,6 +6,8 @@ and this project uses [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
 
+## [0.19.0] - 2026-11-29
+
 ### Changed
 
 - Pages open in native windows by default on macOS and Windows (and Linux
@@ -556,7 +558,8 @@ and this project uses [Semantic Versioning](https://semver.org/).
 - Stopping `--watch` with Ctrl-C closes the window markdown-viewer opened.
   Tabs, and pages opened by hand, stay open with a "stopped" banner.
 
-[Unreleased]: https://github.com/mdellavo/markdown-viewer/compare/v0.18.1...HEAD
+[Unreleased]: https://github.com/mdellavo/markdown-viewer/compare/v0.19.0...HEAD
+[0.19.0]: https://github.com/mdellavo/markdown-viewer/compare/v0.18.1...v0.19.0
 [0.18.1]: https://github.com/mdellavo/markdown-viewer/compare/v0.18.0...v0.18.1
 [0.18.0]: https://github.com/mdellavo/markdown-viewer/compare/v0.17.0...v0.18.0
 [0.17.0]: https://github.com/mdellavo/markdown-viewer/compare/v0.16.0...v0.17.0
