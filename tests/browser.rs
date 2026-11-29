@@ -1056,6 +1056,20 @@ fn slide_transitions() {
     std::fs::write(&css, ".markdown-body { --mdv-slide-duration: 3s; }\n").unwrap();
     let server = serve(&md, &["--css", css.to_str().unwrap()]);
     let tab = open(&browser, &format!("http://{}/", server.addr));
+    // Some machines ask for reduced motion (CI's Windows and macOS do),
+    // which turns transitions off: test them as if nothing was asked.
+    tab.call_method(
+        headless_chrome::protocol::cdp::Emulation::SetEmulatedMedia {
+            media: None,
+            features: Some(vec![
+                headless_chrome::protocol::cdp::Emulation::MediaFeature {
+                    name: "prefers-reduced-motion".into(),
+                    value: "no-preference".into(),
+                },
+            ]),
+        },
+    )
+    .unwrap();
     until(
         &tab,
         "document.querySelector('[data-mdv-transition=\"slide\"]')",
