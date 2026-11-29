@@ -47,6 +47,7 @@ Register-ArgumentCompleter -Native -CommandName 'markdown-viewer' -ScriptBlock {
             [CompletionResult]::new('--app', '--app', [CompletionResultType]::ParameterName, 'Open as a minimal app window with no tabs or address bar (default). Chrome, Edge, Brave, Chromium and Vivaldi only; other browsers get a new window')
             [CompletionResult]::new('--window', '--window', [CompletionResultType]::ParameterName, 'Open in a normal new browser window')
             [CompletionResult]::new('--tab', '--tab', [CompletionResultType]::ParameterName, 'Open in a tab of an existing browser window')
+            [CompletionResult]::new('--native', '--native', [CompletionResultType]::ParameterName, 'Open in the viewer''s own window instead of a browser, with menus. It remembers its size and place, and a file already open is brought forward. (Linux: builds with the `native` feature.)')
             [CompletionResult]::new('--exit-when-closed', '--exit-when-closed', [CompletionResultType]::ParameterName, 'With --watch: exit once the page has been closed, even with --no-open (used by the Finder integration). Without --no-open, this is the default')
             [CompletionResult]::new('--keep-running', '--keep-running', [CompletionResultType]::ParameterName, 'With --watch: keep serving after the window is closed (until Ctrl-C)')
             [CompletionResult]::new('--background', '--background', [CompletionResultType]::ParameterName, 'Internal: this is the background viewer started for a page opened without --watch (see `launch_in_background`)')

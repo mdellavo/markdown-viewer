@@ -231,7 +231,8 @@ cargo install markdown-viewer-rs     # build from source (see Building)
 **Viewing**
 
 - Opens as a minimal app window (no tabs or address bar), a new window, or a
-  tab, in your default browser or the one you choose (see
+  tab, in your default browser or the one you choose, or in the viewer's
+  own windows with menus (`--native`; see
   [Opening the page](#opening-the-page)).
 - Quick to show: the page's text appears before diagram and chart
   libraries load; diagrams on screen are drawn first, and drawings are
@@ -267,6 +268,12 @@ cargo install markdown-viewer-rs     # build from source (see Building)
   like an editor's file explorer: click a folder to open or close it (the
   current file's folders start open), and filter by name or search the
   files' text.
+- New files from the Files sidebar: type a name in its filter and click
+  **New file**, or press its **+** button, type the name and press Enter.
+  (Enter alone opens a match, never makes a file.) The file is made beside the page you're on (or from the top
+  of the served folder, for a name starting with `/`), as Markdown with its
+  name as the heading, and opens in your [editor](#editor) while the viewer
+  goes to its page. Names without an extension get `.md`.
 - View the Markdown source (<kbd>v</kbd>, or the toolbar's code button):
   syntax highlighted, with line numbers, kept up to date as the file
   changes. Switching keeps your place in both directions, and
@@ -404,6 +411,7 @@ markdown-viewer --version                # version, commit and build details
 | `--app` | Open as a minimal app window with no tabs or address bar (default) |
 | `--window` | Open in a normal new browser window |
 | `--tab` | Open in a tab of an existing window |
+| `--native` | Open in the viewer's own window, with menus, not a browser (see [Native windows](#native-windows)) |
 | `--no-open` | Don't open a browser |
 | `--theme <auto\|light\|dark>` | Colour theme (default: the one you last chose, else auto) |
 | `--style <github\|wide\|book\|compact>` | Page style (default: `github`) |
@@ -530,7 +538,7 @@ options still win for the current run, and the dialog says when one does.
 theme = "auto"          # auto, light or dark
 style = "book"          # github, wide, book or compact
 css = "~/notes.css"     # extra stylesheet
-open = "window"         # app, window or tab
+open = "window"         # app, window, tab or native
 browser = "Firefox"
 port = 6419
 editor = "zed"          # or "code -g {file}:{line}"
@@ -581,6 +589,50 @@ stopped" banner:
 
 The window size is up to the browser. Chrome ignores size requests when it's
 already running.
+
+#### Native windows
+
+`--native` (or `open = "native"` in the settings file, or **Open as** in
+the settings dialog) shows pages in markdown-viewer's own windows instead
+of a browser. They use the system's web engine: WebKit on macOS, WebView2
+on Windows (part of Windows 10 and 11) and WebKitGTK on Linux (see
+[Building](#native-windows-on-linux); the released Linux binaries don't
+have them).
+
+- Each window reopens at the size and place it had for that file (or where
+  the last one was), and new windows cascade from the newest.
+- Opening a file that's already open brings its window forward. Opening
+  another file inside the folder a native viewer is showing opens a window
+  in that same app, rather than starting another.
+- Links to other pages stay in the window; web links open in your browser.
+- Drop Markdown, CSV or TSV files, or folders, on a window to open them.
+- The window's title is the page's. The toolbar loses its back, forward
+  and reload buttons, which are in the **Go** menu.
+- Closing the last window stops the viewer 5 seconds later, as in a
+  browser; quitting (⌘Q, or Ctrl+Q), Ctrl-C or `kill` stop it straight
+  away, cleanly. With `--keep-running` it stays in the Dock with no
+  windows; click its icon to show the page again.
+
+The menus (on the menu bar on macOS, on each window elsewhere; ⌘ is Ctrl
+on Linux and Windows):
+
+| Menu | Items |
+| --- | --- |
+| File | Open… (⌘O), Open Folder… (⇧⌘O), Open Recent (the Recent list), Export HTML… (⇧⌘E), Export PDF…, Print… (⌘P), Close Window (⌘W) |
+| Edit | Undo, Redo, Cut, Copy, Paste, Select All, Find… (⌘F, the file and text search) |
+| View | Next Theme (⇧⌘T), Markdown Source (⌘U), Contents (⇧⌘C), Files (⇧⌘F), Zoom In, Zoom Out, Actual Size (⌘=, ⌘−, ⌘0), Present (⇧⌘P), Full Screen (macOS) |
+| Go | Back (⌘[), Forward (⌘]), Reload (⌘R) |
+| Window | Minimize, Zoom (and Bring All to Front on macOS) |
+| Help | Keyboard Shortcuts (⌘/), the website, About |
+
+Settings… (⌘,) is in the app menu on macOS and in File elsewhere. Files
+outside the folder being served (from Open…, Open Recent or dropped) open
+in another viewer, and Export runs `markdown-viewer FILE -o` or `--pdf`
+(which needs Chrome, Edge or Chromium) where you choose.
+
+Pages are the same pages, served the same way, so everything else works as
+in a browser. The Finder app and the Linux `.desktop` entry follow the
+**Open as** setting, so with `open = "native"` they open native windows too.
 
 ### Finder integration (macOS)
 
@@ -726,6 +778,24 @@ To run it straight from the source tree without installing:
 ```sh
 cargo run -- --watch examples/example.md
 ```
+
+### Native windows on Linux
+
+[Native windows](#native-windows) are built in on macOS and Windows. On
+Linux they need WebKitGTK 4.1 and GTK 3, so they're the `native` feature,
+off by default (the released binaries and packages don't have them, and so
+run without those libraries):
+
+```sh
+sudo apt install libwebkit2gtk-4.1-dev libgtk-3-dev   # Debian, Ubuntu
+sudo dnf install webkit2gtk4.1-devel gtk3-devel       # Fedora
+sudo pacman -S webkit2gtk-4.1 gtk3                     # Arch
+cargo install markdown-viewer-rs --features native
+```
+
+The program then needs the WebKitGTK libraries (`libwebkit2gtk-4.1-0` on
+Debian and Ubuntu) wherever it runs. File dialogs use the desktop portal
+(`xdg-desktop-portal`), which GNOME and KDE have.
 
 ### Packages
 
@@ -881,7 +951,7 @@ lets a second launch for the same file bring the existing window forward,
 and lets `--goto` from an editor find it.
 
 **Talking back.** A few actions go from the page to the server: ticking a
-task box, opening the editor at a line, saving preferences and settings,
+task box, opening the editor at a line, creating a new file, saving preferences and settings,
 and checking links. Those that change anything need a header only the
 viewer's own scripts send, so other web pages can't trigger them. The
 server never serves files outside its root: the document's folder (or its
@@ -1032,7 +1102,11 @@ the Markdown itself with the same highlighter.
   file in your editor or to remember a position, but only for Markdown files
   inside the served folder, and only with a custom header other websites
   can't send. The editor runs without a shell.
-- **Ticking task boxes:** the one way the page changes your files. The
+- **New files:** the page can ask the server to create a Markdown file, but
+  only inside the served folder (no `..`, no hidden names, no folders that
+  are symbolic links leading outside it), only Markdown, never replacing a
+  file that exists, and only with the same custom header.
+- **Ticking task boxes:** the one way the page changes an existing file. The
   server only changes a `[ ]` or `[x]` in a Markdown file inside the served
   folder, only if that line still holds a task item in the state the page
   showed, and only with the same custom header. If the file is open in an
@@ -1317,8 +1391,10 @@ the Markdown itself with the same highlighter.
 
 - [ ] Quick Look on macOS: press space on a `.md` file in Finder, and a
   preview handler for Windows Explorer.
-- [ ] A native window (WKWebView on macOS): real menus and a remembered
-  window size, whatever your default browser is.
+- [ ] Native windows, next steps: a Dock menu on macOS (Open Recent
+  there), native windows in the released Linux packages (they'd then
+  depend on WebKitGTK), a signed and notarized macOS app, and window icons
+  on Linux and Windows.
 - [ ] Optionally gather pages as tabs in one window (`open = "tabs"`),
   keeping the tab-less app window as the default.
 - [ ] A browser per file type or folder in the settings file, and a

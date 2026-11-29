@@ -54,6 +54,8 @@ pub fn build_json() -> &'static str {
             "target": TARGET,
             "profile": PROFILE,
             "rustc": RUSTC,
+            // Whether this build has native windows (the settings dialog).
+            "native": cfg!(mdv_native),
             "mermaid": crate::render::MERMAID_VERSION.trim(),
             "katex": crate::render::KATEX_VERSION.trim(),
             "repository": REPOSITORY,

@@ -47,6 +47,7 @@ hide\:"Leave it out"))' \
 '--app[Open as a minimal app window with no tabs or address bar (default). Chrome, Edge, Brave, Chromium and Vivaldi only; other browsers get a new window]' \
 '--window[Open in a normal new browser window]' \
 '--tab[Open in a tab of an existing browser window]' \
+'--native[Open in the viewer'\''s own window instead of a browser, with menus. It remembers its size and place, and a file already open is brought forward. (Linux\: builds with the \`native\` feature.)]' \
 '(--keep-running)--exit-when-closed[With --watch\: exit once the page has been closed, even with --no-open (used by the Finder integration). Without --no-open, this is the default]' \
 '--keep-running[With --watch\: keep serving after the window is closed (until Ctrl-C)]' \
 '--background[Internal\: this is the background viewer started for a page opened without --watch (see \`launch_in_background\`)]' \

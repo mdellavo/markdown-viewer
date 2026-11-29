@@ -6,6 +6,26 @@ and this project uses [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
 
+### Added
+
+- Native windows (`--native`, or `open = "native"`): pages in the
+  viewer's own windows instead of a browser, using the system's web engine
+  through wry: WebKit on macOS, WebView2 on Windows, and WebKitGTK on Linux
+  for builds with the `native` feature. Windows reopen at their size and
+  place, a file already open is brought forward, other files in the same
+  folder open in the same app, and web links open in your browser.
+  - Menus: File (Open…, Open Folder…, Open Recent, Export HTML and PDF,
+    Print), Edit (with Find), View (theme, source, sidebar, zoom, present),
+    Go (back, forward, reload), Window and Help (shortcuts, About).
+  - Drop files or folders on a window to open them.
+  - The app has its own icon in the Dock.
+  - Without WebView2 on Windows, it says so and uses the browser.
+
+- New files from the Files sidebar: type a name in the filter and click
+  **New file**, or press its new **+** button, type the name and press
+  Enter. The Markdown file is made beside the current page (or from the
+  served folder's top, for `/name`), opened in your editor, and shown.
+
 ## [0.17.0] - 2026-11-28
 
 ### Added

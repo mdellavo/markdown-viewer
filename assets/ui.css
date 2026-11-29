@@ -85,8 +85,19 @@ html.mdv-sidebar-open .mdv-sidebar { transform: none; box-shadow: 0 0 24px rgba(
 .mdv-panel a.mdv-tree-row.mdv-active svg { fill: var(--fgColor-accent); }
 .mdv-tree-kids { margin-left: 15px; padding-left: 4px; border-left: 1px solid var(--borderColor-muted); }
 .mdv-tree-kids[hidden] { display: none; }
+.mdv-filter-row { display: flex; gap: 4px; align-items: center; margin: 2px 0 8px; }
+.mdv-new-btn {
+  flex: none; display: flex; padding: 5px; border: 1px solid var(--borderColor-default); border-radius: 6px;
+  background: var(--bgColor-default); cursor: pointer;
+}
+.mdv-new-btn svg { width: 16px; height: 16px; fill: var(--fgColor-muted); }
+.mdv-new-btn:hover { background: var(--bgColor-neutral-muted); }
+.mdv-new-btn[aria-pressed="true"] { border-color: var(--fgColor-accent); }
+.mdv-new-btn[aria-pressed="true"] svg { fill: var(--fgColor-accent); }
+.mdv-panel .mdv-new-file { width: 100%; text-align: left; color: var(--fgColor-accent); font: inherit; }
+.mdv-panel .mdv-new-file svg { fill: var(--fgColor-accent); }
 .mdv-filter {
-  width: 100%; margin: 2px 0 8px; padding: 5px 8px; font: inherit; color: inherit;
+  flex: 1; min-width: 0; width: 100%; margin: 0; padding: 5px 8px; font: inherit; color: inherit;
   background: var(--bgColor-default); border: 1px solid var(--borderColor-default); border-radius: 6px;
 }
 

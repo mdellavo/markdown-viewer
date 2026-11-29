@@ -10,11 +10,27 @@ use std::path::Path;
 fn main() {
     println!("cargo:rerun-if-changed=assets/katex");
     build_info();
+    native_cfg();
 
     let css = fs::read_to_string("assets/katex/katex.min.css").expect("read katex.min.css");
     let out = inline_fonts(&css, Path::new("assets/katex"));
     let dest = Path::new(&env::var("OUT_DIR").unwrap()).join("katex.css");
     fs::write(dest, out).expect("write katex.css");
+}
+
+/// `cfg(mdv_native)`: native windows are built (macOS and Windows always,
+/// Linux with the `native` feature; see Cargo.toml).
+fn native_cfg() {
+    println!("cargo::rustc-check-cfg=cfg(mdv_native)");
+    let os = env::var("CARGO_CFG_TARGET_OS").unwrap_or_default();
+    let native = match os.as_str() {
+        "macos" | "windows" => true,
+        "linux" => env::var_os("CARGO_FEATURE_NATIVE").is_some(),
+        _ => false,
+    };
+    if native {
+        println!("cargo::rustc-cfg=mdv_native");
+    }
 }
 
 /// Build details for `--version` and the viewer's About section, as

@@ -37,6 +37,9 @@ mod lint;
 mod livepatch;
 mod modelformats;
 mod molecules;
+#[cfg(mdv_native)]
+mod native;
+mod newfile;
 mod obsidian;
 mod pagemeta;
 mod pdf;
@@ -152,6 +155,12 @@ struct Cli {
     /// Open in a tab of an existing browser window.
     #[arg(long, group = "open_as")]
     tab: bool,
+
+    /// Open in the viewer's own window instead of a browser, with menus. It
+    /// remembers its size and place, and a file already open is brought
+    /// forward. (Linux: builds with the `native` feature.)
+    #[arg(long, group = "open_as")]
+    native: bool,
 
     /// With --watch: exit once the page has been closed, even with
     /// --no-open (used by the Finder integration). Without --no-open, this
@@ -331,14 +340,36 @@ impl Settings {
             ),
             None => None,
         };
-        let open = if cli.tab {
+        let open = if cli.native {
+            match native_unavailable() {
+                None => browser::Mode::Native,
+                Some((why, false)) => bail!("--native: {why}"),
+                Some((why, true)) => {
+                    eprintln!("markdown-viewer: {why}; using the browser");
+                    browser::Mode::App
+                }
+            }
+        } else if cli.tab {
             browser::Mode::Tab
         } else if cli.window {
             browser::Mode::Window
         } else if cli.app {
             browser::Mode::App
         } else {
-            config.open_mode().unwrap_or_default()
+            // `open = "native"` where there are no native windows: the
+            // browser (said only if this build could have had them).
+            match config.open_mode() {
+                Some(browser::Mode::Native) => match native_unavailable() {
+                    None => browser::Mode::Native,
+                    Some((why, runtime)) => {
+                        if runtime {
+                            eprintln!("markdown-viewer: {why}; using the browser");
+                        }
+                        browser::Mode::App
+                    }
+                },
+                mode => mode.unwrap_or_default(),
+            }
         };
         let obsidian = if cli.obsidian {
             Some(true)
@@ -1020,11 +1051,16 @@ fn serve(cli: &Cli, settings: &Settings, source: &Source, start_line: Option<u32
         ),
     };
 
+    let native = settings.open == browser::Mode::Native && !cli.no_open;
     // Already being served? Reuse that viewer (and bring its window
     // forward) instead of starting another.
     if let Some(target) = &identity
         && let Some(url) = instances::find(target)
     {
+        if native && instances::send_window(&url, None, start_line) {
+            say(&format!("Already open at {url}"));
+            return Ok(());
+        }
         if !cli.no_open && !browser::focus(&url, settings.browser.as_deref()) {
             browser::open(&url, settings.browser.as_deref(), settings.open)?;
         }
@@ -1032,6 +1068,88 @@ fn serve(cli: &Cli, settings: &Settings, source: &Source, start_line: Option<u32
         return Ok(());
     }
 
+    // Native: a file inside a folder a native viewer is already showing
+    // gets a window there (one app for all of them).
+    if native
+        && let Source::File(file) = source
+        && let Some(url) = instances::find_native(file)
+        && instances::send_window(&url, Some(file), start_line)
+    {
+        say(&format!("Opened in the viewer at {url}"));
+        return Ok(());
+    }
+
+    #[cfg(mdv_native)]
+    if native {
+        // The windows need the main thread; the server runs beside them.
+        let app = native::NativeApp::new(root.clone(), main.clone());
+        let windows = app.windows();
+        return std::thread::scope(|s| {
+            s.spawn(|| {
+                let open = windows.clone();
+                let opener: server::WindowOpener =
+                    Arc::new(move |page: String, file: PathBuf| open.open(&page, file));
+                let code = match run_server(
+                    cli,
+                    settings,
+                    source,
+                    start_line,
+                    (root.clone(), main.clone(), identity.clone()),
+                    Some(opener),
+                ) {
+                    Ok(()) => 0,
+                    Err(e) => {
+                        eprintln!("markdown-viewer: {e:#}");
+                        EXIT_ERROR
+                    }
+                };
+                windows.finished(code);
+            });
+            app.run(request_stop)
+        });
+    }
+    run_server(
+        cli,
+        settings,
+        source,
+        start_line,
+        (root, main, identity),
+        None,
+    )
+}
+
+/// Why native windows can't be used, if they can't, and whether that's
+/// this system (true: WebView2 missing, no display) rather than the build.
+fn native_unavailable() -> Option<(String, bool)> {
+    #[cfg(mdv_native)]
+    {
+        native::unavailable().map(|why| (why, true))
+    }
+    #[cfg(not(mdv_native))]
+    {
+        Some((
+            if cfg!(target_os = "linux") {
+                "this build has no native windows (they need WebKitGTK: cargo install \
+                 markdown-viewer-rs --features native)"
+            } else {
+                "native windows aren't available on this system"
+            }
+            .to_string(),
+            false,
+        ))
+    }
+}
+
+/// Serve until the window closes (or Ctrl-C). `windows` (native mode)
+/// opens the page in the viewer's own window instead of a browser.
+fn run_server(
+    cli: &Cli,
+    settings: &Settings,
+    source: &Source,
+    start_line: Option<u32>,
+    (root, main, identity): (PathBuf, Option<PathBuf>, Option<PathBuf>),
+    windows: Option<server::WindowOpener>,
+) -> Result<()> {
     let rt = tokio::runtime::Builder::new_multi_thread()
         .enable_all()
         .build()?;
@@ -1142,7 +1260,13 @@ fn serve(cli: &Cli, settings: &Settings, source: &Source, start_line: Option<u32
             .next()
             .and_then(|p| p.parse().ok())
             .unwrap_or(0);
-        let _registration = identity.as_ref().and_then(|t| instances::register(t, port));
+        let native_root = windows
+            .as_ref()
+            .filter(|_| !cli.no_open)
+            .map(|_| root.as_path());
+        let _registration = identity
+            .as_ref()
+            .and_then(|t| instances::register(t, port, native_root));
         let handle = server.handle();
         let shown = match source {
             Source::Text { name, .. } => name.to_string(),
@@ -1163,7 +1287,18 @@ fn serve(cli: &Cli, settings: &Settings, source: &Source, start_line: Option<u32
             _ => "Watching for changes. Stops when the window is closed, or press Ctrl-C.",
         });
         let mut server = tokio::spawn(server.run());
-        if !cli.no_open {
+        if let Some(open) = windows.filter(|_| !cli.no_open) {
+            // Our own windows: pages may close them, and later launches can
+            // ask for more.
+            handle.set_close_on_exit(true);
+            handle.set_window_opener(open.clone());
+            let page_url = match start_line {
+                Some(line) => format!("{url}#mdv-line-{line}"),
+                None => url.clone(),
+            };
+            let file = main.clone().unwrap_or_else(|| root.clone());
+            open(page_url, file);
+        } else if !cli.no_open {
             // Set before opening: the browser may load the page before
             // `open` returns. Corrected if we could only open a tab.
             handle.set_close_on_exit(settings.open != browser::Mode::Tab);
@@ -1204,7 +1339,27 @@ fn serve(cli: &Cli, settings: &Settings, source: &Source, start_line: Option<u32
 
 /// Ctrl-C, or (on Unix) a request to terminate (`kill`, a service
 /// manager stopping it): both shut down the same orderly way.
+/// Asks a running server to stop (from native mode's Quit).
+fn stop_signal() -> &'static tokio::sync::Notify {
+    static STOP: std::sync::OnceLock<tokio::sync::Notify> = std::sync::OnceLock::new();
+    STOP.get_or_init(tokio::sync::Notify::new)
+}
+
+#[cfg_attr(not(mdv_native), allow(dead_code))]
+fn request_stop() {
+    // Kept until a server waits for it, if none is yet.
+    stop_signal().notify_one();
+}
+
 async fn stop_requested() {
+    tokio::select! {
+        _ = stop_signal().notified() => {}
+        _ = signal_requested() => {}
+    }
+}
+
+/// Ctrl-C, or on Unix SIGTERM.
+async fn signal_requested() {
     #[cfg(unix)]
     {
         use tokio::signal::unix::{SignalKind, signal};
@@ -1343,7 +1498,7 @@ fn overridden_settings(cli: &Cli) -> Vec<String> {
         ("theme", cli.theme.is_some()),
         ("style", cli.style.is_some()),
         ("css", cli.css.is_some()),
-        ("open", cli.app || cli.window || cli.tab),
+        ("open", cli.app || cli.window || cli.tab || cli.native),
         ("browser", cli.browser.is_some()),
         ("port", cli.port.is_some()),
         ("editor", cli.editor.is_some()),

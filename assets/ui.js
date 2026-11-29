@@ -22,6 +22,7 @@
 
   // Icons: Primer Octicons (MIT), see assets/LICENSE-octicons.
   var ICONS = {
+    "plus": ["M7.75 2a.75.75 0 0 1 .75.75V7h4.25a.75.75 0 0 1 0 1.5H8.5v4.25a.75.75 0 0 1-1.5 0V8.5H2.75a.75.75 0 0 1 0-1.5H7V2.75A.75.75 0 0 1 7.75 2Z"],
     "tag": ["M1 7.775V2.75C1 1.784 1.784 1 2.75 1h5.025c.464 0 .91.184 1.238.513l6.25 6.25a1.75 1.75 0 0 1 0 2.474l-5.026 5.026a1.75 1.75 0 0 1-2.474 0l-6.25-6.25A1.752 1.752 0 0 1 1 7.775Zm1.5 0c0 .066.026.13.073.177l6.25 6.25a.25.25 0 0 0 .354 0l5.025-5.025a.25.25 0 0 0 0-.354l-6.25-6.25a.25.25 0 0 0-.177-.073H2.75a.25.25 0 0 0-.25.25ZM6 5a1 1 0 1 1 0 2 1 1 0 0 1 0-2Z"],
     "code": ["m11.28 3.22 4.25 4.25a.75.75 0 0 1 0 1.06l-4.25 4.25a.749.749 0 0 1-1.275-.326.749.749 0 0 1 .215-.734L13.94 8l-3.72-3.72a.749.749 0 0 1 .326-1.275.749.749 0 0 1 .734.215Zm-6.56 0a.751.751 0 0 1 1.042.018.751.751 0 0 1 .018 1.042L2.06 8l3.72 3.72a.749.749 0 0 1-.326 1.275.749.749 0 0 1-.734-.215L.47 8.53a.75.75 0 0 1 0-1.06Z"],
     "gear": ["M8 0a8.2 8.2 0 0 1 .701.031C9.444.095 9.99.645 10.16 1.29l.288 1.107c.018.066.079.158.212.224.231.114.454.243.668.386.123.082.233.09.299.071l1.103-.303c.644-.176 1.392.021 1.82.63.27.385.506.792.704 1.218.315.675.111 1.422-.364 1.891l-.814.806c-.049.048-.098.147-.088.294.016.257.016.515 0 .772-.01.147.038.246.088.294l.814.806c.475.469.679 1.216.364 1.891a7.977 7.977 0 0 1-.704 1.217c-.428.61-1.176.807-1.82.63l-1.102-.302c-.067-.019-.177-.011-.3.071a5.909 5.909 0 0 1-.668.386c-.133.066-.194.158-.211.224l-.29 1.106c-.168.646-.715 1.196-1.458 1.26a8.006 8.006 0 0 1-1.402 0c-.743-.064-1.289-.614-1.458-1.26l-.289-1.106c-.018-.066-.079-.158-.212-.224a5.738 5.738 0 0 1-.668-.386c-.123-.082-.233-.09-.299-.071l-1.103.303c-.644.176-1.392-.021-1.82-.63a8.12 8.12 0 0 1-.704-1.218c-.315-.675-.111-1.422.363-1.891l.815-.806c.05-.048.098-.147.088-.294a6.214 6.214 0 0 1 0-.772c.01-.147-.038-.246-.088-.294l-.815-.806C.635 6.045.431 5.298.746 4.623a7.92 7.92 0 0 1 .704-1.217c.428-.61 1.176-.807 1.82-.63l1.102.302c.067.019.177.011.3-.071.214-.143.437-.272.668-.386.133-.066.194-.158.211-.224l.29-1.106C6.009.645 6.556.095 7.299.03 7.53.01 7.764 0 8 0Zm-.571 1.525c-.036.003-.108.036-.137.146l-.289 1.105c-.147.561-.549.967-.998 1.189-.173.086-.34.183-.5.29-.417.278-.97.423-1.529.27l-1.103-.303c-.109-.03-.175.016-.195.045-.22.312-.412.644-.573.99-.014.031-.021.11.059.19l.815.806c.411.406.562.957.53 1.456a4.709 4.709 0 0 0 0 .582c.032.499-.119 1.05-.53 1.456l-.815.806c-.081.08-.073.159-.059.19.162.346.353.677.573.989.02.03.085.076.195.046l1.102-.303c.56-.153 1.113-.008 1.53.27.161.107.328.204.501.29.447.222.85.629.997 1.189l.289 1.105c.029.109.101.143.137.146a6.6 6.6 0 0 0 1.142 0c.036-.003.108-.036.137-.146l.289-1.105c.147-.561.549-.967.998-1.189.173-.086.34-.183.5-.29.417-.278.97-.423 1.529-.27l1.103.303c.109.029.175-.016.195-.045.22-.313.411-.644.573-.99.014-.031.021-.11-.059-.19l-.815-.806c-.411-.406-.562-.957-.53-1.456a4.709 4.709 0 0 0 0-.582c-.032-.499.119-1.05.53-1.456l.815-.806c.081-.08.073-.159.059-.19a6.464 6.464 0 0 0-.573-.989c-.02-.03-.085-.076-.195-.046l-1.102.303c-.56.153-1.113.008-1.53-.27a4.44 4.44 0 0 0-.501-.29c-.447-.222-.85-.629-.997-1.189l-.289-1.105c-.029-.11-.101-.143-.137-.146a6.6 6.6 0 0 0-1.142 0ZM11 8a3 3 0 1 1-6 0 3 3 0 0 1 6 0ZM9.5 8a1.5 1.5 0 1 0-3.001.001A1.5 1.5 0 0 0 9.5 8Z"],
@@ -120,7 +121,9 @@
     window.navigation.addEventListener("currententrychange", updateNav);
   }
   window.addEventListener("pageshow", updateNav);
-  toolbar.append(backBtn, forwardBtn, reloadBtn, stats, contentsBtn);
+  // The viewer's own windows have them in the Go menu instead.
+  if (!window.mdvNative) toolbar.append(backBtn, forwardBtn, reloadBtn);
+  toolbar.append(stats, contentsBtn);
   if (hasFiles) toolbar.append(filesBtn);
   if (canEdit) toolbar.append(editBtn);
   // The source view: pages whose Markdown the viewer has (files, and
@@ -167,7 +170,14 @@
   var filter = el("input", { "class": "mdv-filter", type: "search", placeholder: filterLabel + "…", "aria-label": filterLabel });
   var fileList = el("div");
   var hitList = el("div");
-  filesPanel.append(filter, fileList, hitList);
+  // New files: type a name in the filter (served pages, where the viewer
+  // can make the file and open it in the editor).
+  var newFileBtn = el("button", { type: "button", "class": "mdv-new-btn", title: "New file: type its name",
+    "aria-label": "New file" }, icon("plus"));
+  var filterRow = el("div", { "class": "mdv-filter-row" });
+  filterRow.append(filter);
+  if (served) filterRow.append(newFileBtn);
+  filesPanel.append(filterRow, fileList, hitList);
   var linksPanel = el("div", { "class": "mdv-panel", role: "tabpanel", hidden: "" });
   var recentPanel = el("div", { "class": "mdv-panel", role: "tabpanel", hidden: "" });
   var tagsPanel = el("div", { "class": "mdv-panel", role: "tabpanel", hidden: "" });
@@ -319,7 +329,9 @@
       help: "For double-click to edit." },
     { group: "Opening pages", note: "Used the next time markdown-viewer opens a page." },
     { key: "open", label: "Open as", type: "select", def: "app",
-      options: [["app", "App window (no tabs or address bar)"], ["window", "New window"], ["tab", "Tab"]] },
+      options: [["app", "App window (no tabs or address bar)"], ["window", "New window"], ["tab", "Tab"]]
+        // The viewer's own windows, where this build has them.
+        .concat(build.native ? [["native", "The viewer's own window"]] : []) },
     { key: "browser", label: "Browser", type: "text", placeholder: "Default browser" },
     { key: "port", label: "Port", type: "number", placeholder: "Any free port" },
     { key: "exit_when_closed", label: "Stop the viewer when its window closes", type: "bool", def: true,
@@ -578,12 +590,21 @@
   document.body.append(toolbar, sidebar, overlay, toast);
 
   var toastTimer;
-  function showToast(text) {
+  // A message left by the page before (e.g. "Created …").
+  setTimeout(function () {
+    var carried = null;
+    try { carried = sessionStorage.getItem("mdv-toast"); sessionStorage.removeItem("mdv-toast"); } catch (e) {}
+    if (carried) showToast(carried, 4000);
+  }, 0);
+  function showToast(text, ms) {
     toast.textContent = text;
     toast.classList.add("mdv-show");
     clearTimeout(toastTimer);
-    toastTimer = setTimeout(function () { toast.classList.remove("mdv-show"); }, 1400);
+    toastTimer = setTimeout(function () { toast.classList.remove("mdv-show"); }, ms || 1400);
   }
+  // For the native windows (export finished, a dropped file that can't be
+  // shown).
+  window.mdvToast = showToast;
 
   // ---- Theme -------------------------------------------------------------
   var THEMES = ["auto", "light", "dark"];
@@ -817,19 +838,79 @@
       into.append(a);
     });
   }
+  // The file a name typed in the filter would make: relative to this page's
+  // folder, or to the served folder when it starts with "/"; ".md" added
+  // when there's no extension. null if it can't be a new Markdown file.
+  function newFilePath(typed) {
+    var name = typed.trim().replace(/\\/g, "/");
+    if (!name || name === "/") return null;
+    var fromTop = name.charAt(0) === "/";
+    name = name.replace(/^\/+/, "");
+    var parts = name.split("/");
+    if (parts.some(function (p) { return !p.trim() || p.charAt(0) === "." || /[<>:"|?*\u0000-\u001f]/.test(p); })) return null;
+    var last = parts[parts.length - 1];
+    if (!/\.[^.]+$/.test(last)) parts[parts.length - 1] = last + ".md";
+    else if (!/\.(md|markdown|mdown|mkd|mkdn)$/i.test(last)) return null;
+    var here = /\.[^\/.]+$/.test(currentDoc) ? currentDoc.replace(/\/?[^\/]*$/, "") : currentDoc;
+    var dir = fromTop ? "" : here.replace(/\/$/, "");
+    return (dir ? dir + "/" : "") + parts.join("/");
+  }
+  function createFile(path) {
+    fetch("/__mdv/new", {
+      method: "POST",
+      headers: { "Content-Type": "application/json", "X-MDV": "1" },
+      body: JSON.stringify({ path: path }),
+    }).then(function (r) {
+      if (!r.ok) return r.text().then(function (t) { showToast(t || "Couldn't create " + path); });
+      return r.json().then(function (d) {
+        var note = d.editor_error ? (d.created ? "Created; couldn't open the editor: " : "Couldn't open the editor: ") + d.editor_error
+          : d.created ? "Created " + d.doc + " and opened it in your editor" : d.doc + " already exists: opened it in your editor";
+        // Said on the new page, once it's open.
+        try { sessionStorage.setItem("mdv-toast", note); } catch (e) {}
+        location.href = fileHref(d.doc);
+      });
+    }).catch(function () { showToast("Couldn't create " + path); });
+  }
+  function newFileRow(path) {
+    var row = treeRow("button", { type: "button", "class": "mdv-new-file", title: "Create " + path + " and open it in your editor" },
+      "plus", "New file: " + path);
+    row.addEventListener("click", function () { createFile(path); });
+    return row;
+  }
+  // After +, the filter asks for a name and Enter makes the file. Without
+  // it, Enter never does (it opens a match): a quick Enter after typing a
+  // search shouldn't create a file.
+  var naming = false;
+  function setNaming(on) {
+    naming = on;
+    filter.placeholder = on ? "Name of the new file…" : filterLabel + "…";
+    newFileBtn.setAttribute("aria-pressed", String(on));
+  }
+  newFileBtn.addEventListener("click", function () {
+    openSidebar("files", true);
+    setNaming(true);
+    filter.focus();
+    if (filesLoaded) renderFiles();
+  });
   function renderFiles() {
-    var q = filter.value.trim().toLowerCase();
+    var typed = filter.value;
+    var q = typed.trim().toLowerCase();
     fileList.textContent = "";
     var shown = files.filter(function (f) {
       return !q || f.toLowerCase().indexOf(q) !== -1 || (titles[f] || "").toLowerCase().indexOf(q) !== -1;
     });
+    // A name that isn't a file yet can become one, after the matches.
+    var candidate = served && q ? newFilePath(typed) : null;
+    if (candidate && files.indexOf(candidate) !== -1) candidate = null;
     if (!shown.length) {
       fileList.append(el("div", { "class": "mdv-empty" }, q ? "No matching files" : "No Markdown files"));
+      if (candidate) fileList.append(newFileRow(candidate));
       return;
     }
     var tree = el("div", { "class": "mdv-tree" });
     renderTree(buildTree(shown), tree, !!q);
     fileList.append(tree);
+    if (candidate) fileList.append(newFileRow(candidate));
     var active = tree.querySelector("a.mdv-active");
     if (active && !q) requestAnimationFrame(function () { active.scrollIntoView({ block: "nearest" }); });
   }
@@ -842,12 +923,17 @@
   var filesLoaded = false;
   var searchTimer, searchSeq = 0;
   filter.addEventListener("input", function () {
+    if (!filter.value) setNaming(false);
     if (filesLoaded) renderFiles();
     clearTimeout(searchTimer);
     searchTimer = setTimeout(searchText, 250);
   });
   filter.addEventListener("keydown", function (e) {
     if (e.key === "Enter") {
+      // Naming a new file (after +): make it. Otherwise a matching file,
+      // else a text match.
+      var make = naming && fileList.querySelector(".mdv-new-file");
+      if (make) { make.click(); return; }
       var first = fileList.querySelector("a") || hitList.querySelector("a");
       if (first) location.href = first.href;
     }
@@ -1124,7 +1210,6 @@
       if (e.key === "Escape") t.blur();
       return;
     }
-    var page = window.innerHeight;
     // "?" arrives as Shift+"/" on some layouts and from some tools.
     var key = e.key === "/" && e.shiftKey ? "?" : e.key;
     if (zoomOpen()) {
@@ -1136,24 +1221,30 @@
       if (presentKey(key)) e.preventDefault();
       return;
     }
+    if (runKey(key)) e.preventDefault();
+  });
+  // A shortcut's action; false if it doesn't apply here. The native
+  // windows' menus call it too (`mdvKey`).
+  function runKey(key) {
+    var page = window.innerHeight;
     switch (key) {
       case "t": cycleTheme(); break;
       case "o": toggleSidebar("contents"); break;
       // "Find a file" always opens the list and focuses the filter.
-      case "f": if (!hasFiles) return; openSidebar("files", true); break;
-      case "/": if (!served) return; openSidebar("files", true); break;
-      case "e": if (!canEdit) return; if (sourceShown()) editLine(firstSourceLine()); else editAt(blockAtTop()); break;
-      case "v": if (!canSource) return; showSource(!sourceShown()); break;
+      case "f": if (!hasFiles) return false; openSidebar("files", true); break;
+      case "/": if (!served) return false; openSidebar("files", true); break;
+      case "e": if (!canEdit) return false; if (sourceShown()) editLine(firstSourceLine()); else editAt(blockAtTop()); break;
+      case "v": if (!canSource) return false; showSource(!sourceShown()); break;
       case "s": startPresenting(); break;
       case "+": case "=": stepScale(1); break;
       case "-": case "_": stepScale(-1); break;
       case "0": setScale(1); break;
       case "c": copyPage(); break;
-      case "b": if (!served) return; openSidebar("links"); break;
-      case "#": if (!served) return; toggleSidebar("tags"); break;
-      case "l": if (!served) return; checkLinks(); break;
-      case "D": if (!served) return; toggleGit(); break;
-      case "B": if (!served) return; toggleBlame(); break;
+      case "b": if (!served) return false; openSidebar("links"); break;
+      case "#": if (!served) return false; toggleSidebar("tags"); break;
+      case "l": if (!served) return false; checkLinks(); break;
+      case "D": if (!served) return false; toggleGit(); break;
+      case "B": if (!served) return false; toggleBlame(); break;
       case "j": window.scrollBy(0, 80); break;
       case "k": window.scrollBy(0, -80); break;
       case "d": window.scrollBy({ top: page / 2, behavior: "smooth" }); break;
@@ -1163,9 +1254,9 @@
       case "n": jumpHeading(1); break;
       case "p": jumpHeading(-1); break;
       case "?": overlay.hidden = !overlay.hidden; if (!overlay.hidden) loadAboutLocal(); break;
-      case ",": if (!canSettings) return; openSettings(); break;
+      case ",": if (!canSettings) return false; openSettings(); break;
       case "w": toggleWordCount(); break;
-      case "h": if (!hasRecent) return; toggleSidebar("recent"); break;
+      case "h": if (!hasRecent) return false; toggleSidebar("recent"); break;
       case "[": history.back(); break;
       case "]": history.forward(); break;
       case "r": location.reload(); break;
@@ -1174,12 +1265,16 @@
         else if (!settingsOverlay.hidden) settingsOverlay.hidden = true;
         else if (!linksOverlay.hidden) linksOverlay.hidden = true;
         else if (sidebarOpen() && overlaying()) closeSidebar();
-        else return;
+        else return false;
         break;
-      default: return;
+      default: return false;
     }
-    e.preventDefault();
-  });
+    return true;
+  }
+  window.mdvKey = function (key) {
+    if (presenting() && presentKey(key)) return true;
+    return runKey(key);
+  };
 
   // ---- Live updates: refresh, and point at what changed -----------------
   document.addEventListener("mdv:updated", function (e) {

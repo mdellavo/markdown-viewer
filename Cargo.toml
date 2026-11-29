@@ -104,3 +104,38 @@ strip = true
 
 [target."cfg(windows)".dependencies]
 winreg = "0.56.0"
+
+# Native windows (`--native`): always on macOS and Windows, where the web
+# engine comes with the system. On Linux they need WebKitGTK and GTK 3, so
+# they're the `native` feature (`cargo install markdown-viewer-rs --features
+# native`). build.rs sets `cfg(mdv_native)` where they're built.
+[target.'cfg(target_os = "macos")'.dependencies]
+muda = "0.22"
+objc2 = "0.6"
+objc2-app-kit = { version = "0.3", default-features = false, features = ["std", "NSApplication", "NSImage", "NSResponder"] }
+objc2-foundation = { version = "0.3", default-features = false, features = ["std", "NSData"] }
+rfd = { version = "0.17", default-features = false }
+tao = "0.38"
+wry = "0.58"
+
+[target.'cfg(windows)'.dependencies.muda]
+version = "0.22"
+[target.'cfg(windows)'.dependencies.rfd]
+version = "0.17"
+default-features = false
+[target.'cfg(windows)'.dependencies.tao]
+version = "0.38"
+[target.'cfg(windows)'.dependencies.wry]
+version = "0.58"
+[target.'cfg(windows)'.dependencies.windows-sys]
+version = "0.61"
+features = ["Win32_Foundation", "Win32_UI_WindowsAndMessaging"]
+
+[target.'cfg(target_os = "linux")'.dependencies]
+muda = { version = "0.22", optional = true }
+rfd = { version = "0.17", default-features = false, features = ["xdg-portal"], optional = true }
+tao = { version = "0.38", optional = true }
+wry = { version = "0.58", optional = true }
+
+[features]
+native = ["dep:muda", "dep:rfd", "dep:tao", "dep:wry"]

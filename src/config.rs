@@ -27,7 +27,7 @@ pub struct Config {
     pub style: Option<Style>,
     /// Extra stylesheet, applied after the built-in styles. `~/` is expanded.
     pub css: Option<PathBuf>,
-    /// How to open the page: "app", "window" or "tab".
+    /// How to open the page: "app", "window", "tab" or "native" (macOS).
     pub open: Option<String>,
     pub browser: Option<String>,
     pub port: Option<u16>,
@@ -111,7 +111,8 @@ fn open_mode(s: &str) -> Result<Mode> {
         "app" => Mode::App,
         "window" => Mode::Window,
         "tab" => Mode::Tab,
-        other => bail!("open = {other:?}: expected \"app\", \"window\" or \"tab\""),
+        "native" => Mode::Native,
+        other => bail!("open = {other:?}: expected \"app\", \"window\", \"tab\" or \"native\""),
     })
 }
 
@@ -140,6 +141,54 @@ pub struct Prefs {
     /// Never changed by pages: `merge` ignores it.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub recent: Vec<RecentItem>,
+    /// Native windows' size and place, per file (absolute path; "" for the
+    /// last window closed). Never changed by pages: `merge` ignores it.
+    #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
+    pub windows: BTreeMap<String, WindowPlace>,
+}
+
+/// Where a native window was, in logical (scale-independent) pixels, and
+/// when (the oldest are forgotten first).
+#[derive(Debug, Default, Clone, Copy, Serialize, Deserialize, PartialEq)]
+pub struct WindowPlace {
+    pub x: f64,
+    pub y: f64,
+    pub width: f64,
+    pub height: f64,
+    pub at: u64,
+}
+
+/// How many files' windows are remembered.
+#[cfg_attr(not(mdv_native), allow(dead_code))]
+pub const MAX_WINDOW_PLACES: usize = 200;
+
+impl Prefs {
+    /// Remember windows' places (and the last one, under ""), keeping the
+    /// newest `MAX_WINDOW_PLACES`.
+    #[cfg_attr(not(mdv_native), allow(dead_code))]
+    pub fn remember_windows(&mut self, places: impl IntoIterator<Item = (String, WindowPlace)>) {
+        for (file, place) in places {
+            let newest = self.windows.get("").is_none_or(|p| p.at <= place.at);
+            if newest {
+                self.windows.insert(String::new(), place);
+            }
+            self.windows.insert(file, place);
+        }
+        while self.windows.len() > MAX_WINDOW_PLACES + 1 {
+            let oldest = self
+                .windows
+                .iter()
+                .filter(|(k, _)| !k.is_empty())
+                .min_by_key(|(_, p)| p.at)
+                .map(|(k, _)| k.clone());
+            match oldest {
+                Some(k) => {
+                    self.windows.remove(&k);
+                }
+                None => break,
+            }
+        }
+    }
 }
 
 /// A recently opened file or folder (absolute path) and when.
@@ -379,6 +428,7 @@ mod tests {
         assert_eq!(c.style, Some(Style::Book));
         assert_eq!(c.css.as_deref(), Some(Path::new("/x.css")));
         assert_eq!(c.open_mode(), Some(Mode::Window));
+        assert_eq!(open_mode("native").unwrap(), Mode::Native);
         assert_eq!(c.browser.as_deref(), Some("firefox"));
         assert_eq!(c.port, Some(7000));
     }
@@ -423,5 +473,35 @@ mod tests {
         });
         assert_eq!(p.theme, Some(Theme::Light));
         assert_eq!(p.sidebar.as_deref(), Some("contents"));
+    }
+
+    #[test]
+    fn window_places_keep_the_newest() {
+        let mut prefs = Prefs::default();
+        let place = |at| WindowPlace {
+            x: 1.0,
+            y: 2.0,
+            width: 800.0,
+            height: 600.0,
+            at,
+        };
+        prefs.remember_windows(
+            (0..MAX_WINDOW_PLACES as u64 + 10).map(|i| (format!("/f{i}.md"), place(i))),
+        );
+        assert_eq!(
+            prefs.windows.len(),
+            MAX_WINDOW_PLACES + 1,
+            "files, and the last"
+        );
+        assert!(
+            !prefs.windows.contains_key("/f0.md"),
+            "the oldest forgotten"
+        );
+        assert_eq!(prefs.windows[""].at, MAX_WINDOW_PLACES as u64 + 9);
+        // Pages can't change them.
+        let mut update = Prefs::default();
+        update.windows.insert("/x.md".into(), place(1));
+        prefs.merge(update);
+        assert!(!prefs.windows.contains_key("/x.md"));
     }
 }

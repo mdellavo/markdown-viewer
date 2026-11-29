@@ -55,10 +55,34 @@
       "version": "2.0.5"
     },
     {
+      "license": "Apache-2.0 OR MIT",
+      "name": "muda",
+      "url": "https://github.com/tauri-apps/muda",
+      "version": "0.22.0"
+    },
+    {
       "license": "MIT OR Apache-2.0",
       "name": "notify-debouncer-full",
       "url": "https://github.com/notify-rs/notify",
       "version": "0.8.0"
+    },
+    {
+      "license": "MIT",
+      "name": "objc2",
+      "url": "https://github.com/madsmtm/objc2",
+      "version": "0.6.5"
+    },
+    {
+      "license": "Zlib OR Apache-2.0 OR MIT",
+      "name": "objc2-app-kit",
+      "url": "https://github.com/madsmtm/objc2",
+      "version": "0.3.2"
+    },
+    {
+      "license": "MIT",
+      "name": "objc2-foundation",
+      "url": "https://github.com/madsmtm/objc2",
+      "version": "0.3.2"
     },
     {
       "license": "MIT OR Apache-2.0",
@@ -83,6 +107,12 @@
       "name": "qrcode",
       "url": "https://github.com/kennytm/qrcode-rust",
       "version": "0.15.0"
+    },
+    {
+      "license": "MIT",
+      "name": "rfd",
+      "url": "https://github.com/PolyMeilex/rfd",
+      "version": "0.17.2"
     },
     {
       "license": "MIT OR Apache-2.0",
@@ -113,6 +143,12 @@
       "name": "syntect",
       "url": "https://github.com/trishume/syntect",
       "version": "5.3.0"
+    },
+    {
+      "license": "Apache-2.0",
+      "name": "tao",
+      "url": "https://github.com/tauri-apps/tao",
+      "version": "0.38.0"
     },
     {
       "license": "MIT OR Apache-2.0",
@@ -151,10 +187,22 @@
       "version": "2.5.9"
     },
     {
+      "license": "MIT OR Apache-2.0",
+      "name": "windows-sys",
+      "url": "https://github.com/microsoft/windows-rs",
+      "version": "0.61.2"
+    },
+    {
       "license": "MIT",
       "name": "winreg",
       "url": "https://github.com/gentoo90/winreg-rs",
       "version": "0.56.0"
+    },
+    {
+      "license": "Apache-2.0 OR MIT",
+      "name": "wry",
+      "url": "https://github.com/tauri-apps/wry",
+      "version": "0.58.2"
     },
     {
       "license": "MIT OR Apache-2.0",
@@ -163,5 +211,5 @@
       "version": "0.13.2"
     }
   ],
-  "total": 273
+  "total": 429
 }

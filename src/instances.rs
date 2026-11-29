@@ -24,6 +24,10 @@ pub struct Entry {
     pub pid: u32,
     /// What it serves (canonical path).
     pub target: String,
+    /// Native viewers: the folder it serves, where any file can get a
+    /// window in it (`find_native`).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub native_root: Option<String>,
 }
 
 /// Removes the registry entry when dropped (i.e. when the server stops).
@@ -62,13 +66,15 @@ fn fnv1a(bytes: &[u8]) -> u64 {
 }
 
 /// Record that this process serves `target` on `port`.
-pub fn register(target: &Path, port: u16) -> Option<Registration> {
+/// `native_root`: for native viewers, the folder they serve.
+pub fn register(target: &Path, port: u16, native_root: Option<&Path>) -> Option<Registration> {
     let path = entry_path(target)?;
     std::fs::create_dir_all(path.parent()?).ok()?;
     let entry = Entry {
         port,
         pid: std::process::id(),
         target: target.to_string_lossy().into_owned(),
+        native_root: native_root.map(|r| r.to_string_lossy().into_owned()),
     };
     std::fs::write(&path, serde_json::to_string(&entry).ok()?).ok()?;
     Some(Registration(path))
@@ -92,6 +98,29 @@ pub fn find(target: &Path) -> Option<String> {
     }
 }
 
+/// The URL of a live native viewer serving a folder that holds `file` (so
+/// it can open a window on it), the innermost if there are several.
+pub fn find_native(file: &Path) -> Option<String> {
+    let mut found: Vec<Entry> = std::fs::read_dir(dir()?)
+        .ok()?
+        .flatten()
+        .filter_map(|e| {
+            serde_json::from_str::<Entry>(&std::fs::read_to_string(e.path()).ok()?).ok()
+        })
+        .filter(|e| {
+            e.pid != std::process::id()
+                && e.native_root
+                    .as_deref()
+                    .is_some_and(|root| file.starts_with(root))
+        })
+        .collect();
+    found.sort_by_key(|e| std::cmp::Reverse(e.native_root.as_ref().map_or(0, String::len)));
+    found.into_iter().find_map(|e| {
+        (whoami(e.port).as_deref() == Some(e.target.as_str()) && claim(e.port))
+            .then(|| format!("http://127.0.0.1:{}/", e.port))
+    })
+}
+
 /// The URL of a live viewer showing `file`: one started for the file
 /// itself, or for a folder containing it.
 pub fn find_serving(file: &Path) -> Option<String> {
@@ -100,6 +129,20 @@ pub fn find_serving(file: &Path) -> Option<String> {
 
 /// Ask the viewer at `url` to scroll its pages to `file` at `line`.
 pub fn send_goto(url: &str, file: &Path, line: u32) -> bool {
+    let body = serde_json::json!({ "file": file, "line": line }).to_string();
+    post(url, "/__mdv/goto", &body)
+}
+
+/// Ask the native viewer at `url` for a window on `file` (its main page if
+/// `None`), at `line`: false if it isn't native or can't show the file.
+pub fn send_window(url: &str, file: Option<&Path>, line: Option<u32>) -> bool {
+    let body = serde_json::json!({ "file": file, "line": line }).to_string();
+    post(url, crate::server::WINDOW_PATH, &body)
+}
+
+/// POST JSON to a viewer (with the header only its own pages and launches
+/// send); true if it answered 204.
+fn post(url: &str, path: &str, body: &str) -> bool {
     let Some(port) = url
         .trim_end_matches('/')
         .rsplit(':')
@@ -108,14 +151,13 @@ pub fn send_goto(url: &str, file: &Path, line: u32) -> bool {
     else {
         return false;
     };
-    let body = serde_json::json!({ "file": file, "line": line }).to_string();
     let addr = SocketAddr::from((Ipv4Addr::LOCALHOST, port));
     let Ok(mut s) = TcpStream::connect_timeout(&addr, Duration::from_millis(800)) else {
         return false;
     };
     let _ = s.set_read_timeout(Some(Duration::from_secs(2)));
     let request = format!(
-        "POST /__mdv/goto HTTP/1.1\r\nHost: 127.0.0.1:{port}\r\nContent-Type: application/json\r\n\
+        "POST {path} HTTP/1.1\r\nHost: 127.0.0.1:{port}\r\nContent-Type: application/json\r\n\
          X-MDV: 1\r\nContent-Length: {}\r\nConnection: close\r\n\r\n{body}",
         body.len()
     );

@@ -1783,3 +1783,154 @@ fn files_sidebar_shows_titles() {
         serde_json::json!("Alpha notes")
     );
 }
+
+#[test]
+fn new_file_from_the_file_finder() {
+    let Some(browser) = browser() else { return };
+    let dir = tempfile::tempdir().unwrap();
+    let root = dir.path();
+    std::fs::create_dir(root.join("docs")).unwrap();
+    std::fs::write(root.join("docs/guide.md"), "# Guide\n").unwrap();
+    let log = root.join("editor.log");
+    let template = fake_editor(root, &log);
+    let server = serve(root, &["--editor", &template]);
+    let tab = open(&browser, &format!("http://{}/docs/guide.md", server.addr));
+    press(&tab, "f");
+    until(
+        &tab,
+        "document.querySelectorAll('.mdv-tree a').length",
+        "the file list",
+    );
+    // A new name, beside this page: offered after the matches.
+    js(
+        &tab,
+        "const f = document.querySelector('.mdv-filter'); f.value = 'ideas'; f.dispatchEvent(new Event('input')); return 0;",
+    );
+    until(
+        &tab,
+        "document.querySelector('.mdv-new-file')",
+        "the new file row",
+    );
+    assert_eq!(
+        js(
+            &tab,
+            "return document.querySelector('.mdv-new-file').textContent;"
+        ),
+        serde_json::json!("New file: docs/ideas.md")
+    );
+    // An existing file's name offers nothing new.
+    js(
+        &tab,
+        "const f = document.querySelector('.mdv-filter'); f.value = 'guide.md'; f.dispatchEvent(new Event('input')); return 0;",
+    );
+    until(
+        &tab,
+        "!document.querySelector('.mdv-new-file')",
+        "no new file row",
+    );
+    // Enter alone never makes one (it opens matches; a search may be on
+    // its way); after +, it does: makes it, opens the editor, goes there.
+    js(
+        &tab,
+        "const f = document.querySelector('.mdv-filter'); f.value = 'ideas'; f.dispatchEvent(new Event('input'));
+         f.focus(); return 0;",
+    );
+    press(&tab, "Enter");
+    std::thread::sleep(Duration::from_millis(500));
+    assert!(
+        !root.join("docs/ideas.md").exists(),
+        "Enter alone made a file"
+    );
+    js(
+        &tab,
+        "const f = document.querySelector('.mdv-filter'); f.value = ''; f.dispatchEvent(new Event('input'));
+         document.querySelector('.mdv-new-btn').click(); return 0;",
+    );
+    until(
+        &tab,
+        "document.activeElement.classList.contains('mdv-filter')",
+        "the filter",
+    );
+    tab.type_str("ideas").unwrap();
+    until(
+        &tab,
+        "document.querySelector('.mdv-new-file')",
+        "the new file row",
+    );
+    press(&tab, "Enter");
+    until(
+        &tab,
+        "location.pathname === '/docs/ideas.md'",
+        "the new page",
+    );
+    until(
+        &tab,
+        "document.querySelector('.markdown-body h1')",
+        "its heading",
+    );
+    assert_eq!(
+        std::fs::read_to_string(root.join("docs/ideas.md")).unwrap(),
+        "# ideas\n\n"
+    );
+    let deadline = Instant::now() + Duration::from_secs(10);
+    while std::fs::read_to_string(&log).map_or(true, |t| t.trim().is_empty())
+        && Instant::now() < deadline
+    {
+        std::thread::sleep(Duration::from_millis(50));
+    }
+    assert!(
+        std::fs::read_to_string(&log)
+            .unwrap()
+            .trim()
+            .ends_with("ideas.md:3")
+    );
+    until(
+        &tab,
+        "document.querySelector('.mdv-toast').textContent.includes('Created docs/ideas.md')",
+        "the note on the new page",
+    );
+}
+
+/// What the native windows' menus call: the page's shortcuts by name, and
+/// toasts. In a browser the toolbar keeps its back and forward buttons.
+#[test]
+fn menu_commands_run_the_page_shortcuts() {
+    let Some(browser) = browser() else { return };
+    let server = serve(Path::new("tests/fixtures/gfm.md"), &[]);
+    let tab = open(&browser, &format!("http://{}/", server.addr));
+    until(&tab, "window.mdvKey", "the viewer UI");
+    assert_eq!(
+        js(&tab, "return document.querySelectorAll('.mdv-nav').length;"),
+        3
+    );
+    let theme = js(
+        &tab,
+        "return document.documentElement.dataset.mdvTheme || 'auto';",
+    );
+    assert_eq!(js(&tab, "return window.mdvKey('t');"), true);
+    until(
+        &tab,
+        &format!("(document.documentElement.dataset.mdvTheme || 'auto') !== {theme}"),
+        "the next theme",
+    );
+    assert_eq!(js(&tab, "return window.mdvKey('o');"), true);
+    until(
+        &tab,
+        "document.documentElement.classList.contains('mdv-sidebar-open')",
+        "the contents",
+    );
+    assert_eq!(
+        js(&tab, "return window.mdvKey('Q');"),
+        false,
+        "not a shortcut"
+    );
+    js(
+        &tab,
+        "window.mdvToast('Exported page.html', 4000); return 0;",
+    );
+    until(
+        &tab,
+        "document.querySelector('.mdv-show') && document.querySelector('.mdv-show').textContent === 'Exported page.html'",
+        "the toast",
+    );
+}

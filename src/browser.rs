@@ -28,6 +28,9 @@ pub enum Mode {
     Window,
     /// A tab in an existing window.
     Tab,
+    /// The viewer's own window (native.rs, macOS), not a browser. Anything
+    /// here that gets it treats it as `App`.
+    Native,
 }
 
 /// What actually got opened.

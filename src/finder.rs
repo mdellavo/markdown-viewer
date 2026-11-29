@@ -22,7 +22,7 @@ const LSREGISTER: &str = "/System/Library/Frameworks/CoreServices.framework/Fram
 
 /// File extensions we declare as Markdown, in case the system doesn't know
 /// some of them.
-const EXTENSIONS: &[&str] = &["md", "markdown", "mdown", "mkd", "mkdn"];
+const EXTENSIONS: &[&str] = crate::docs::MARKDOWN_EXTENSIONS;
 
 struct Paths {
     app: PathBuf,

@@ -501,13 +501,13 @@ pub fn is_viewable(path: &Path) -> bool {
     is_markdown(path) || crate::tables::delimiter(path).is_some()
 }
 
+/// Markdown file extensions (lowercase).
+pub const MARKDOWN_EXTENSIONS: &[&str] = &["md", "markdown", "mdown", "mkd", "mkdn"];
+
 pub fn is_markdown(path: &Path) -> bool {
-    path.extension().and_then(|e| e.to_str()).is_some_and(|e| {
-        matches!(
-            e.to_ascii_lowercase().as_str(),
-            "md" | "markdown" | "mdown" | "mkd" | "mkdn"
-        )
-    })
+    path.extension()
+        .and_then(|e| e.to_str())
+        .is_some_and(|e| MARKDOWN_EXTENSIONS.contains(&e.to_ascii_lowercase().as_str()))
 }
 
 /// A folder's README, if it has one.

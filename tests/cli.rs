@@ -2797,3 +2797,213 @@ fn live_updates_send_only_what_changed() {
     assert!(patch["html"].as_str().unwrap().contains("New one."));
     assert!(data.len() < 1000, "small: {} bytes", data.len());
 }
+
+/// New files from the Files sidebar: made inside the served folder,
+/// opened in the editor, never replacing one that exists.
+#[test]
+fn new_files_are_created_and_opened_in_the_editor() {
+    let dir = tempfile::tempdir().unwrap();
+    let root = dir.path();
+    std::fs::write(root.join("README.md"), "# Home\n").unwrap();
+    let log = root.join("editor.log");
+    let editor = fake_editor(root, &log);
+    let server = start({
+        let mut c = mdv();
+        c.arg(root).arg("--editor").arg(&editor);
+        c
+    });
+    let a = &server.addr;
+    let wait_log = || {
+        let deadline = Instant::now() + Duration::from_secs(10);
+        while std::fs::read_to_string(&log).map_or(true, |t| t.trim().is_empty())
+            && Instant::now() < deadline
+        {
+            std::thread::sleep(Duration::from_millis(50));
+        }
+        std::fs::read_to_string(&log).unwrap()
+    };
+    let json = |resp: &str| -> serde_json::Value {
+        serde_json::from_str(resp.split("\r\n\r\n").nth(1).unwrap()).unwrap()
+    };
+
+    let resp = post(a, "/__mdv/new", r#"{"path":"notes/Meeting"}"#);
+    assert!(resp.starts_with("HTTP/1.1 200"), "{resp}");
+    let made = json(&resp);
+    assert_eq!(made["doc"], "notes/Meeting.md");
+    assert_eq!(made["created"], true);
+    assert_eq!(made["editor_error"], serde_json::Value::Null);
+    let file = root.join("notes").join("Meeting.md");
+    assert_eq!(std::fs::read_to_string(&file).unwrap(), "# Meeting\n\n");
+    assert!(
+        wait_log().trim().ends_with("Meeting.md:3"),
+        "below the heading"
+    );
+
+    // Already there: opened, not replaced.
+    std::fs::write(&file, "kept").unwrap();
+    std::fs::remove_file(&log).unwrap();
+    let again = json(&post(a, "/__mdv/new", r#"{"path":"notes/Meeting.md"}"#));
+    assert_eq!(again["created"], false);
+    assert_eq!(std::fs::read_to_string(&file).unwrap(), "kept");
+    assert!(wait_log().trim().ends_with("Meeting.md:1"));
+
+    // Nothing outside the folder, nothing but Markdown, and only from the
+    // viewer's own pages (the header).
+    for bad in [
+        r#"{"path":"../escape"}"#,
+        r#"{"path":"x.sh"}"#,
+        r#"{"path":".hidden"}"#,
+    ] {
+        assert!(
+            post(a, "/__mdv/new", bad).starts_with("HTTP/1.1 400"),
+            "{bad}"
+        );
+    }
+    assert!(!root.parent().unwrap().join("escape.md").exists());
+    let body = r#"{"path":"sneaky"}"#;
+    let no_header = http(
+        a,
+        &format!(
+            "POST /__mdv/new HTTP/1.1\r\nHost: {a}\r\nContent-Type: application/json\r\nContent-Length: {}\r\nConnection: close\r\n\r\n{body}",
+            body.len()
+        ),
+    );
+    assert!(no_header.starts_with("HTTP/1.1 403"), "{no_header}");
+    assert!(!root.join("sneaky.md").exists());
+}
+
+/// Later launches ask a native viewer for a window; a viewer in browser
+/// mode says it can't (404), so the launcher opens the browser itself.
+#[test]
+fn window_requests_need_a_native_viewer() {
+    let dir = tempfile::tempdir().unwrap();
+    let md = dir.path().join("doc.md");
+    std::fs::write(&md, "# Doc\n").unwrap();
+    let server = start({
+        let mut c = mdv();
+        c.arg("--watch").arg(&md);
+        c
+    });
+    let a = &server.addr;
+    let body = serde_json::json!({ "file": md }).to_string();
+    assert!(post(a, "/__mdv/window", &body).starts_with("HTTP/1.1 404"));
+    let no_header = http(
+        a,
+        &format!(
+            "POST /__mdv/window HTTP/1.1\r\nHost: {a}\r\nContent-Type: application/json\r\nContent-Length: {}\r\nConnection: close\r\n\r\n{body}",
+            body.len()
+        ),
+    );
+    assert!(no_header.starts_with("HTTP/1.1 403"), "{no_header}");
+}
+
+#[cfg(not(mdv_native))]
+#[test]
+fn native_windows_need_a_native_build() {
+    let out = mdv().args(["--native", "README.md"]).output().unwrap();
+    assert_eq!(out.status.code(), Some(2));
+    assert!(String::from_utf8_lossy(&out.stderr).contains("no native windows"));
+}
+
+/// Native windows in the system's web engine (WKWebView, WebView2,
+/// WebKitGTK), hidden: each page reports what it drew.
+#[cfg(mdv_native)]
+#[test]
+fn native_windows_show_pages_in_the_system_web_engine() {
+    if cfg!(target_os = "linux")
+        && std::env::var_os("DISPLAY").is_none()
+        && std::env::var_os("WAYLAND_DISPLAY").is_none()
+    {
+        eprintln!("skipped: no display");
+        return;
+    }
+    let examples = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("examples");
+    let mut child = mdv()
+        .env("MARKDOWN_VIEWER_NATIVE_TEST", "1")
+        .arg("--native")
+        .arg("--watch")
+        .arg(examples.join("example.md"))
+        .stdout(Stdio::piped())
+        .stderr(Stdio::piped())
+        .spawn()
+        .unwrap();
+    let mut stdout = BufReader::new(child.stdout.take().unwrap());
+    let stderr = child.stderr.take().unwrap();
+    let _guard = Running(child);
+    let mut first = String::new();
+    stdout.read_line(&mut first).unwrap();
+    let addr = first
+        .split(" at http://")
+        .nth(1)
+        .unwrap_or_else(|| panic!("unexpected output: {first}"))
+        .trim()
+        .trim_end_matches('/')
+        .to_string();
+    let (tx, rx) = std::sync::mpsc::channel();
+    std::thread::spawn(move || {
+        for line in BufReader::new(stderr).lines().map_while(Result::ok) {
+            if let Some(json) = line.strip_prefix("mdv-native-report ") {
+                let _ = tx.send(serde_json::from_str::<serde_json::Value>(json).unwrap());
+            }
+        }
+    });
+    let report = |what: &str| {
+        rx.recv_timeout(Duration::from_secs(90))
+            .unwrap_or_else(|_| panic!("no report from {what}"))["report"]
+            .clone()
+    };
+    let main = report("the first window");
+    assert_eq!(main["native"], true, "{main}");
+    assert_eq!(main["ui"], true, "the viewer UI runs: {main}");
+    assert_eq!(main["nav"], 0, "the Go menu replaces the buttons: {main}");
+    assert!(main["errors"].as_array().unwrap().is_empty(), "{main}");
+    assert!(
+        main["mermaid"].as_u64().unwrap() > 0,
+        "Mermaid drew: {main}"
+    );
+    assert!(main["math"].as_u64().unwrap() > 0, "KaTeX drew: {main}");
+    assert!(main["figures"].as_u64().unwrap() > 0, "{main}");
+
+    // A later launch's request opens another window in the same app.
+    let other = examples.join("other.md");
+    let body = serde_json::json!({ "file": other }).to_string();
+    assert!(post(&addr, "/__mdv/window", &body).starts_with("HTTP/1.1 204"));
+    let second = report("the second window");
+    assert!(
+        second["url"].as_str().unwrap().ends_with("/other.md"),
+        "{second}"
+    );
+    assert!(second["errors"].as_array().unwrap().is_empty(), "{second}");
+    assert_eq!(second["slides"], serde_json::Value::Null, "not a deck");
+    // The same file again only brings its window forward.
+    assert!(post(&addr, "/__mdv/window", &body).starts_with("HTTP/1.1 204"));
+    assert!(rx.recv_timeout(Duration::from_secs(3)).is_err());
+
+    // Slide transitions run in the system's engine: the report script
+    // presents the deck and moves on one slide.
+    let deck = examples.join("slides.md");
+    let body = serde_json::json!({ "file": deck }).to_string();
+    assert!(post(&addr, "/__mdv/window", &body).starts_with("HTTP/1.1 204"));
+    let shown = report("the slides window");
+    assert!(shown["errors"].as_array().unwrap().is_empty(), "{shown}");
+    let slides = &shown["slides"];
+    assert_eq!(slides["transition"], "slide", "{shown}");
+    assert!(
+        slides["bar"].as_str().unwrap().starts_with("2 / "),
+        "{shown}"
+    );
+    assert_eq!(slides["after"], 1, "the old slide goes: {shown}");
+    let animations = slides["animations"].as_array().unwrap();
+    if slides["reducedMotion"] == true {
+        // The system asks for less motion (some CI desktops): no transition.
+        assert!(animations.is_empty(), "{shown}");
+        assert_eq!(slides["during"], 1, "{shown}");
+    } else {
+        assert_eq!(animations.len(), 2, "leaving and coming: {shown}");
+        for a in animations {
+            assert_eq!(a["duration"], 250, "{shown}");
+            assert_eq!(a["state"], "running", "{shown}");
+        }
+        assert_eq!(slides["during"], 2, "both slides while moving: {shown}");
+    }
+}

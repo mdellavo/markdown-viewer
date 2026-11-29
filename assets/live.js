@@ -198,7 +198,9 @@
       events.close();
       // Browsers only allow this for windows that haven't navigated; if it's
       // refused (or this is a tab the user owns), the banner explains instead.
-      if (closeOnExit) window.close();
+      // The viewer's own windows close themselves when asked.
+      if (closeOnExit && window.mdvNative && window.ipc) window.ipc.postMessage("close");
+      else if (closeOnExit) window.close();
       setTimeout(showStopped, 150);
     });
 

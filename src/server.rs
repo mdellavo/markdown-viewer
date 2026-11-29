@@ -37,6 +37,8 @@ const PREFS_PATH: &str = "/__mdv/prefs";
 const FILES_PATH: &str = "/__mdv/files";
 const SEARCH_PATH: &str = "/__mdv/search";
 const OPEN_PATH: &str = "/__mdv/open";
+const NEW_FILE_PATH: &str = "/__mdv/new";
+pub const WINDOW_PATH: &str = "/__mdv/window";
 const POSITION_PATH: &str = "/__mdv/position";
 const GOTO_PATH: &str = "/__mdv/goto";
 const TASK_PATH: &str = "/__mdv/task";
@@ -128,7 +130,14 @@ struct AppState {
     clients: Arc<watch::Sender<usize>>,
     /// Claims by new launches reusing this viewer (see `Lifecycle`).
     lifecycle: Arc<Lifecycle>,
+    /// Native mode: opens (or brings forward) a window for a page.
+    windows: Arc<Mutex<Option<WindowOpener>>>,
 }
+
+/// Opens a window for a page of this server: its path (`/docs/a.md`, with
+/// any `#fragment`) and the file it shows (what its size and place are
+/// remembered by).
+pub type WindowOpener = Arc<dyn Fn(String, PathBuf) + Send + Sync>;
 
 /// How long a claim keeps a viewer that has no page open running, so the
 /// page the claimer is opening can connect.
@@ -186,9 +195,16 @@ pub struct ServerHandle {
     close_on_exit: Arc<AtomicBool>,
     clients: watch::Receiver<usize>,
     lifecycle: Arc<Lifecycle>,
+    windows: Arc<Mutex<Option<WindowOpener>>>,
 }
 
 impl ServerHandle {
+    /// Native mode: let later launches open windows in this viewer
+    /// (`POST /__mdv/window`).
+    pub fn set_window_opener(&self, open: WindowOpener) {
+        *self.windows.lock().unwrap() = Some(open);
+    }
+
     pub fn set_close_on_exit(&self, close: bool) {
         self.close_on_exit.store(close, Ordering::Relaxed);
     }
@@ -289,11 +305,13 @@ impl Server {
         let close_on_exit = Arc::new(AtomicBool::new(false));
         let (clients_tx, clients_rx) = watch::channel(0usize);
         let lifecycle = Arc::new(Lifecycle::new());
+        let windows: Arc<Mutex<Option<WindowOpener>>> = Arc::default();
         let handle = ServerHandle {
             closing: closing_tx,
             close_on_exit: close_on_exit.clone(),
             clients: clients_rx,
             lifecycle: lifecycle.clone(),
+            windows: windows.clone(),
         };
         let state = AppState {
             docs: opts.docs,
@@ -315,6 +333,7 @@ impl Server {
             close_on_exit,
             clients: Arc::new(clients_tx),
             lifecycle,
+            windows,
         };
         let router = Router::new()
             .route("/", get(index))
@@ -323,6 +342,8 @@ impl Server {
             .route(FILES_PATH, get(list_files))
             .route(SEARCH_PATH, get(search))
             .route(OPEN_PATH, post(open_in_editor))
+            .route(NEW_FILE_PATH, post(new_file))
+            .route(WINDOW_PATH, post(open_window))
             .route(POSITION_PATH, post(save_position))
             .route(crate::instances::WHOAMI_PATH, get(whoami))
             .route(crate::instances::CLAIM_PATH, post(claim))
@@ -707,6 +728,119 @@ async fn open_in_editor(
         Ok(()) => StatusCode::NO_CONTENT.into_response(),
         Err(e) => (StatusCode::INTERNAL_SERVER_ERROR, format!("{e:#}")).into_response(),
     }
+}
+
+#[derive(Deserialize)]
+struct WindowRequest {
+    /// Root-relative document ("" for the main one)…
+    #[serde(default)]
+    doc: String,
+    /// …or an absolute path (from a later launch, which doesn't know the
+    /// root).
+    #[serde(default)]
+    file: Option<PathBuf>,
+    #[serde(default)]
+    line: Option<u32>,
+}
+
+/// A later launch asking this native viewer for a window on a page: opened,
+/// or brought forward if one shows it. 404 in browser mode (the launcher
+/// then opens the browser itself) or for a page this viewer can't show.
+async fn open_window(
+    State(state): State<AppState>,
+    headers: HeaderMap,
+    Json(req): Json<WindowRequest>,
+) -> StatusCode {
+    if headers.get("x-mdv").is_none() {
+        return StatusCode::FORBIDDEN;
+    }
+    let Some(open) = state.windows.lock().unwrap().clone() else {
+        return StatusCode::NOT_FOUND;
+    };
+    let root = state.docs.root();
+    let mut req = req;
+    if let Some(file) = &req.file {
+        match file.canonical() {
+            Ok(f) if f.starts_with(root) => req.doc = rel_path(root, &f),
+            _ => return StatusCode::NOT_FOUND,
+        }
+    }
+    let file = if req.doc.is_empty() || is_main(&state, &req.doc) {
+        state.main.clone().unwrap_or_else(|| root.to_path_buf())
+    } else {
+        match resolve(root, &req.doc, true) {
+            Some(file) => file,
+            None => return StatusCode::NOT_FOUND,
+        }
+    };
+    let mut path = if req.doc.is_empty() || is_main(&state, &req.doc) {
+        "/".to_string()
+    } else {
+        let rel = rel_path(root, &file);
+        let encoded: Vec<String> = rel
+            .split('/')
+            .map(|p| percent_encoding::utf8_percent_encode(p, crate::recent::LINK).to_string())
+            .collect();
+        format!(
+            "/{}{}",
+            encoded.join("/"),
+            if file.is_dir() { "/" } else { "" }
+        )
+    };
+    if let Some(line) = req.line {
+        path.push_str(&format!("#mdv-line-{line}"));
+    }
+    open(path, file);
+    StatusCode::NO_CONTENT
+}
+
+#[derive(Deserialize)]
+struct NewFile {
+    /// `/`-separated, relative to the served folder.
+    path: String,
+}
+
+/// A new Markdown file from the Files sidebar: created (unless it's there
+/// already) and opened in the editor. Answers where it is, whether it was
+/// created, and the editor's error if it couldn't be started (the file is
+/// made either way, and the page goes to it).
+async fn new_file(
+    State(state): State<AppState>,
+    headers: HeaderMap,
+    Json(req): Json<NewFile>,
+) -> Response {
+    if headers.get("x-mdv").is_none() {
+        return StatusCode::FORBIDDEN.into_response();
+    }
+    let root = state.docs.root().to_path_buf();
+    let path = match crate::newfile::plan(&root, &req.path) {
+        Ok(path) => path,
+        Err(why) => return (StatusCode::BAD_REQUEST, why).into_response(),
+    };
+    let created = match crate::newfile::create(&path) {
+        Ok(created) => created,
+        Err(e) => {
+            return (
+                StatusCode::INTERNAL_SERVER_ERROR,
+                format!("couldn't create {}: {e}", rel_path(&root, &path)),
+            )
+                .into_response();
+        }
+    };
+    let editor = state.live.lock().unwrap().editor.clone();
+    // Below the heading.
+    let line = if created { 3 } else { 1 };
+    let editor_error = crate::editor::open(&path, line, editor.as_deref())
+        .err()
+        .map(|e| format!("{e:#}"));
+    no_store(
+        Json(serde_json::json!({
+            "doc": rel_path(&root, &path),
+            "created": created,
+            "editor_error": editor_error,
+        }))
+        .into_response(),
+    )
 }
 
 /// Remember where the reader is in a document.

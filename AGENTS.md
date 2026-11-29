@@ -157,6 +157,14 @@ small viewer UI: toolbar, contents/files sidebar, keyboard shortcuts.
   numbers on `data-line`, not CSS counters, which chunks would cut off. ui.js
   shows it in a second `.markdown-body` (`.mdv-source-view`) after the
   article, switched by `<html data-mdv-view="source">`.
+- `src/newfile.rs`: new files from the Files sidebar (`POST /__mdv/new`,
+  with `X-MDV`): `plan` checks the name (inside the root, even through
+  symlinked folders; no `..` or hidden parts; Markdown only, `.md` added),
+  `create` never replaces a file (`create_new`). ui.js offers the
+  "New file" row (`newFilePath`) after the filter's matches and carries a
+  note to the new page in `sessionStorage` (`mdv-toast`). Enter creates
+  only after the + button (`naming`); otherwise it opens a match, so a
+  quick Enter after a search never makes a file.
 - `src/tasks.rs`: ticking task boxes (`POST /__mdv/task`): changes the
   `[ ]` at the item's source position, only if it is still a task item in
   the state the page showed.
@@ -190,6 +198,31 @@ small viewer UI: toolbar, contents/files sidebar, keyboard shortcuts.
 - `editors/`: Zed tasks and key binding, and a dependency-free VS Code
   extension (tested with a stand-in `vscode` module:
   `node editors/vscode/test/extension.test.js`, also run in CI).
+- `src/native.rs`: native mode (`Mode::Native`), built where
+  `cfg(mdv_native)` is set (build.rs: macOS and Windows always, Linux with
+  the `native` feature, which needs WebKitGTK; wry, tao, muda and rfd are
+  per-target dependencies in Cargo.toml). tao's event loop owns the main
+  thread, so `serve` in main.rs runs `run_server` on a scoped thread and
+  gives it a `WindowOpener` (`NativeApp::windows`). Windows are keyed by
+  the file they opened on; places (content position, as `with_position`
+  sets it) go in `Prefs::windows` (pages can't change them). Later
+  launches, Open…, Open Recent and dropped files use `POST /__mdv/window`
+  (404 in browser mode): `instances::find_native` finds a native viewer
+  whose root holds the file (`Entry::native_root`); files outside it start
+  another viewer. Menus mostly call the page's shortcuts (`window.mdvKey`
+  in ui.js, so keep `runKey` the one place a shortcut's action lives);
+  pages talk back with `window.ipc.postMessage` ("close"). Export runs the
+  binary with `-o`/`--pdf`. The server stopping ends the app
+  (`Windows::finished`); quitting calls `request_stop` first. Windows'
+  menu shortcuts go through a message hook (`TranslateAcceleratorW`).
+  `MARKDOWN_VIEWER_NATIVE_TEST` makes windows invisible (on macOS: on
+  screen but transparent, since WebKit suspends pages it thinks are
+  hidden) and pages post a report (`mdv-native-report` on stderr), which
+  `native_windows_show_pages_in_the_system_web_engine` checks in the real
+  engine (CI: macOS, Windows, and Linux under Xvfb); a deck with a
+  `transition:` is also presented and moved on a slide, reporting its
+  animations (`slides`). Check menus, dialogs
+  and dropping by hand (`--native --watch`).
 - `src/browser.rs`: opens the page as an app window (`--app=` for Chromium),
   a new window (`--new-window` for Chromium/Firefox, AppleScript for Safari)
   or a tab, falling back in that order. Finds the default browser via
