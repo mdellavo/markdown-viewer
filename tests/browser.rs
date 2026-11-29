@@ -1044,6 +1044,91 @@ fn word_count_can_be_hidden_and_stays_hidden() {
 }
 
 #[test]
+fn slide_transitions() {
+    let Some(browser) = browser() else { return };
+    let dir = tempfile::tempdir().unwrap();
+    let md = dir.path().join("deck.md");
+    let deck = "---\ntransition: slide\n---\n\n# One\n\n---\n\n# Two\n\n---\n\n# Three\n";
+    std::fs::write(&md, deck).unwrap();
+    // Long transitions, so they can be caught half way.
+    let css = dir.path().join("slow.css");
+    std::fs::write(&css, ".markdown-body { --mdv-slide-duration: 3s; }\n").unwrap();
+    let server = serve(&md, &["--css", css.to_str().unwrap()]);
+    let tab = open(&browser, &format!("http://{}/", server.addr));
+    until(
+        &tab,
+        "document.querySelector('[data-mdv-transition=\"slide\"]')",
+        "the page",
+    );
+    press(&tab, "s");
+    until(
+        &tab,
+        "document.querySelector('.mdv-slide-inner')",
+        "the deck",
+    );
+    let inners = "document.querySelectorAll('.mdv-slide-inner').length";
+    assert_eq!(
+        js(&tab, &format!("return {inners};")),
+        1,
+        "no transition at the start"
+    );
+
+    press(&tab, "ArrowRight");
+    let moving = js(
+        &tab,
+        &format!(
+            "const [old, now] = document.querySelectorAll('.mdv-slide-inner');
+             return JSON.stringify([{inners}, old.inert, now.textContent.trim(),
+               getComputedStyle(now).transform !== 'none']);"
+        ),
+    );
+    assert_eq!(moving, r#"[2,true,"Two",true]"#, "both slides while moving");
+
+    // A key press during a transition cuts it short: never more than two.
+    press(&tab, "ArrowRight");
+    let two = js(
+        &tab,
+        &format!(
+            "return JSON.stringify([{inners}, [...document.querySelectorAll('.mdv-slide-inner')]
+               .map(e => e.textContent.trim())]);"
+        ),
+    );
+    assert_eq!(two, r#"[2,["Two","Three"]]"#);
+    until(
+        &tab,
+        &format!("{inners} === 1 && !document.querySelector('.mdv-slide-moving')"),
+        "the transition to end",
+    );
+
+    // Live updates change the slide in place.
+    let tmp = dir.path().join("deck.md.tmp");
+    std::fs::write(&tmp, deck.replace("# Three", "# Three, edited")).unwrap();
+    std::fs::rename(&tmp, &md).unwrap();
+    until(
+        &tab,
+        "document.querySelector('.mdv-slide-inner').textContent.includes('edited')",
+        "the edit",
+    );
+    assert_eq!(
+        js(&tab, &format!("return {inners};")),
+        1,
+        "no transition on an update"
+    );
+
+    // `transition: none` switches at once.
+    let tmp = dir.path().join("deck.md.tmp");
+    std::fs::write(&tmp, deck.replace("slide", "none")).unwrap();
+    std::fs::rename(&tmp, &md).unwrap();
+    until(
+        &tab,
+        "document.querySelector('[data-mdv-transition=\"none\"]')",
+        "the new front matter",
+    );
+    press(&tab, "ArrowLeft");
+    assert_eq!(js(&tab, &format!("return {inners};")), 1, "no transition");
+}
+
+#[test]
 fn diagrams_show_in_presentation_slides() {
     let Some(browser) = browser() else { return };
     let dir = tempfile::tempdir().unwrap();

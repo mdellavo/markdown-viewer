@@ -290,7 +290,9 @@ cargo install markdown-viewer-rs     # build from source (see Building)
   instead of opening another.
 - Click an image or diagram to zoom; scroll to zoom further and drag to pan.
 - Presentation mode (<kbd>s</kbd>): the document as full-screen slides,
-  split at `---` rules (or at headings, if there are none). Try
+  split at `---` rules (or at headings, if there are none). Slides fade
+  into each other; `transition: slide`, `zoom` or `none` in the front
+  matter picks another (none with the system's reduced motion setting). Try
   [`examples/slides.md`](examples/slides.md).
 - Open Markdown from the web: `markdown-viewer https://…/notes.md`. GitHub
   and GitLab file pages and repository addresses work too (a repository

@@ -6,6 +6,13 @@ and this project uses [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
 
+### Added
+
+- Slide transitions in presentation mode: slides fade into each other, or
+  slide or zoom with `transition: slide` / `zoom` in the front matter
+  (`none` for none). Reduced motion turns them off, and the
+  `--mdv-slide-duration` variable (250ms) sets their length for `--css`.
+
 ## [0.17.0] - 2026-11-28
 
 ### Added
