@@ -6,10 +6,11 @@ rust-version = "1.91"
 description = "Render a Markdown file with GitHub styling and live-reload it in your browser"
 license = "MIT"
 repository = "https://github.com/mdellavo/markdown-viewer"
+homepage = "https://mdellavo.github.io/markdown-viewer/"
 readme = "README.md"
 keywords = ["markdown", "preview", "github", "live-reload", "viewer"]
 categories = ["command-line-utilities", "text-processing"]
-exclude = ["/.github", "/packaging", "/tests", "/docs"]
+exclude = ["/.github", "/packaging", "/tests", "/docs", "/site"]
 
 # The crate is markdown-viewer-rs on crates.io (markdown-viewer was taken);
 # the command it installs is markdown-viewer.

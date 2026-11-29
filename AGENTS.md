@@ -373,6 +373,10 @@ small viewer UI: toolbar, contents/files sidebar, keyboard shortcuts.
   records the frames: it types `docs/demo/typed.md` into a copy of
   `docs/demo/notes.md` on the stage `docs/demo/desktop.html`, saving at
   each `<!-- save -->`; ffmpeg makes the GIFs. Needs Chrome and ffmpeg.
+- `site/`: the GitHub Pages landing page (plain HTML and CSS, no build).
+  `.github/workflows/pages.yml` copies in the README's screenshots and
+  GIFs from `docs/` and deploys it on pushes to `main`. Keep its features
+  and install instructions in step with the README.
 - `packaging/package.sh`: packages a release build (tarball with
   completions and man page; `.deb` and `.rpm` on Linux), used by both the
   release workflow and CI.

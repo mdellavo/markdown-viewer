@@ -1,0 +1,281 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>markdown-viewer: GitHub-styled Markdown with live reload</title>
+<meta name="description" content="Render Markdown with GitHub styling and live-reload it in your browser or a native window. One offline binary for macOS, Linux and Windows.">
+<meta name="color-scheme" content="light dark">
+<meta property="og:title" content="markdown-viewer">
+<meta property="og:description" content="GitHub-styled Markdown, live as you save. One small, fast, offline binary.">
+<meta property="og:image" content="screenshot-light.png">
+<link rel="icon" href="icon.svg" type="image/svg+xml">
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+
+<header class="nav">
+  <div class="wrap nav-inner">
+    <a class="brand" href="#top"><img src="icon.svg" alt="" width="28" height="28"> markdown-viewer</a>
+    <nav>
+      <a href="#features">Features</a>
+      <a href="#install">Install</a>
+      <a href="#dependencies">Dependencies</a>
+      <a class="gh" href="https://github.com/mdellavo/markdown-viewer">GitHub</a>
+    </nav>
+  </div>
+</header>
+
+<main id="top">
+
+<section class="hero">
+  <div class="wrap">
+    <img class="hero-icon" src="icon.svg" alt="" width="96" height="96">
+    <h1>markdown-viewer</h1>
+    <p class="tagline">Markdown with GitHub's look, live as you save.</p>
+    <p class="lede">A small, fast, offline alternative to grip and Marked&nbsp;2. One command
+      renders a file or a whole folder and opens it in your browser or in a native
+      window. The page updates every time you save.</p>
+    <div class="cta">
+      <a class="btn primary" href="#install">Install</a>
+      <a class="btn" href="https://github.com/mdellavo/markdown-viewer/releases">Releases</a>
+      <a class="btn" href="https://github.com/mdellavo/markdown-viewer">Source</a>
+    </div>
+    <pre class="hero-cmd"><code><span class="p">$</span> markdown-viewer --watch README.md</code></pre>
+  </div>
+</section>
+
+<section class="shots">
+  <div class="wrap">
+    <figure>
+      <picture>
+        <source srcset="screenshot-dark.png" media="(prefers-color-scheme: dark)">
+        <img src="screenshot-light.png" width="1280" height="800" alt="markdown-viewer showing a document with a contents sidebar, a tip alert, a Mermaid flowchart, a math formula and highlighted Rust code">
+      </picture>
+      <figcaption>GitHub styling with alerts, Mermaid diagrams, math and highlighted code.</figcaption>
+    </figure>
+    <figure>
+      <picture>
+        <source srcset="demo-dark.gif" media="(prefers-color-scheme: dark)">
+        <img src="demo-light.gif" width="1280" height="800" loading="lazy" alt="An editor and markdown-viewer side by side: each time the file is saved, the page updates with the new task list, alert, Mermaid diagram and formula">
+      </picture>
+      <figcaption>Edit in your editor; the page updates every time you save.</figcaption>
+    </figure>
+  </div>
+</section>
+
+<section class="summary">
+  <div class="wrap grid3">
+    <div>
+      <h3>Looks like GitHub</h3>
+      <p>GitHub Flavored Markdown, alerts, footnotes, math, Mermaid and
+        syntax highlighting, in light or dark, matching what you'll see
+        after you push.</p>
+    </div>
+    <div>
+      <h3>Live and quick</h3>
+      <p>Saves reach the page in about 40&nbsp;ms. Only the changed blocks are
+        redrawn, and the page scrolls to your edit while keeping your place.</p>
+    </div>
+    <div>
+      <h3>Offline and safe</h3>
+      <p>Stylesheets, fonts, KaTeX, Mermaid and the chart libraries all ship
+        inside one binary. Pages never call out, and scripts in the Markdown
+        are blocked.</p>
+    </div>
+  </div>
+</section>
+
+<section id="features">
+  <div class="wrap">
+    <h2>Features</h2>
+    <div class="features">
+      <article>
+        <h3>Rendering</h3>
+        <ul>
+          <li>GitHub Flavored Markdown: tables, task lists, footnotes, emoji, autolinks</li>
+          <li>GitHub alerts, theme-aware images, YAML front matter as a table</li>
+          <li>Syntax highlighting at build time, with titles, line ranges and line numbers</li>
+          <li>KaTeX math, inline and display, plus AsciiMath</li>
+          <li>Every Mermaid diagram type</li>
+          <li><code>[TOC]</code> markers, numbered headings, definition lists, abbreviations</li>
+          <li>Built-in styles (<code>github</code>, <code>wide</code>, <code>book</code>, <code>compact</code>) and your own <code>--css</code></li>
+        </ul>
+      </article>
+      <article>
+        <h3>Diagrams, maps and more</h3>
+        <ul>
+          <li>GeoJSON, TopoJSON, GPX, KML and WKT maps, drawn offline</li>
+          <li>3D models (STL, OBJ, PLY, glTF, 3MF) you can drag to turn</li>
+          <li>Svgbob, Pikchr, WaveDrom, QR codes and chess boards</li>
+          <li>Graphviz, PlantUML and D2, when they're installed</li>
+          <li>Vega-Lite charts, ABC sheet music, SMILES and molfile molecules</li>
+          <li>iCalendar agendas, video and audio players</li>
+          <li>CSV and TSV files as sortable tables</li>
+        </ul>
+      </article>
+      <article>
+        <h3>Viewing</h3>
+        <ul>
+          <li>Opens as a minimal app window, a browser window or tab, or a native window with menus</li>
+          <li>Folder mode with a file tree, filtering and full-text search</li>
+          <li>Contents sidebar that follows your place as you read</li>
+          <li>Double-click to jump to the line in your editor; <code>--goto</code> to follow your cursor</li>
+          <li>Markdown source view, presentation mode with slide transitions</li>
+          <li>Git changes, blame and rendered diffs (<code>--diff HEAD~3</code>)</li>
+          <li>Tick task boxes to update the file; create new files from the sidebar</li>
+        </ul>
+      </article>
+      <article>
+        <h3>Obsidian and GitHub</h3>
+        <ul>
+          <li><code>[[wiki links]]</code>, <code>![[embeds]]</code>, callouts and highlights inside a vault</li>
+          <li>Backlinks and a tag index across the folder</li>
+          <li>GitHub references: <code>#123</code>, <code>@user</code>, commit hashes</li>
+          <li>"Last changed" footer with an Edit link for GitHub, GitLab, Bitbucket, Codeberg and Gitea</li>
+          <li>Open Markdown straight from a web address or a GitHub repository</li>
+          <li>Preview standard input or the clipboard</li>
+        </ul>
+      </article>
+      <article>
+        <h3>Exporting and checking</h3>
+        <ul>
+          <li><code>-o page.html</code>: one self-contained file, diagrams and math included</li>
+          <li><code>-o site/</code>: a static site for a whole folder, ready for GitHub Pages</li>
+          <li><code>--pdf</code> through Chrome, Edge or Chromium, with a clean print layout</li>
+          <li><code>--check-links</code> for files, anchors and wiki links (web links with <code>--online</code>)</li>
+          <li><code>--lint</code> for common Markdown mistakes</li>
+        </ul>
+      </article>
+      <article>
+        <h3>Fits your desktop</h3>
+        <ul>
+          <li>macOS: a Finder app for Open With and a Quick Action</li>
+          <li>Linux: a desktop entry for your file manager</li>
+          <li>Zed tasks and a VS Code extension that follow your cursor</li>
+          <li>Opening a file that's already open brings its window forward</li>
+          <li>Remembers your theme, sidebar, text size and reading position</li>
+          <li>Keyboard shortcuts for everything</li>
+        </ul>
+      </article>
+    </div>
+    <p class="more">The full list, with every option, is in the
+      <a href="https://github.com/mdellavo/markdown-viewer#features">README</a>.
+      For a tour, open
+      <a href="https://github.com/mdellavo/markdown-viewer/blob/main/examples/example.md"><code>examples/example.md</code></a>
+      with markdown-viewer.</p>
+  </div>
+</section>
+
+<section id="install" class="alt">
+  <div class="wrap">
+    <h2>Install</h2>
+    <div class="install">
+      <article>
+        <h3>macOS and Linux: Homebrew</h3>
+        <p>Includes shell completions and a man page.</p>
+        <pre><code>brew install mdellavo/tap/markdown-viewer</code></pre>
+      </article>
+      <article>
+        <h3>Debian, Ubuntu, Fedora</h3>
+        <p>Download the <code>.deb</code> or <code>.rpm</code> (x86_64 and ARM64) from a
+          <a href="https://github.com/mdellavo/markdown-viewer/releases">release</a>.</p>
+        <pre><code>sudo apt install ./markdown-viewer_*_amd64.deb
+sudo dnf install ./markdown-viewer-*.x86_64.rpm</code></pre>
+      </article>
+      <article>
+        <h3>Arch Linux: AUR</h3>
+        <p>Prebuilt, x86_64 and ARM64.</p>
+        <pre><code>yay -S markdown-viewer-bin</code></pre>
+      </article>
+      <article>
+        <h3>Windows: Scoop</h3>
+        <p>x64 and ARM64. Or download the zip from a
+          <a href="https://github.com/mdellavo/markdown-viewer/releases">release</a>
+          and put <code>markdown-viewer.exe</code> on your <code>PATH</code>.</p>
+        <pre><code>scoop bucket add mdellavo https://github.com/mdellavo/scoop-bucket
+scoop install mdellavo/markdown-viewer</code></pre>
+      </article>
+      <article>
+        <h3>Cargo</h3>
+        <p>The crate is <code>markdown-viewer-rs</code>; the command is <code>markdown-viewer</code>.</p>
+        <pre><code>cargo binstall markdown-viewer-rs   # prebuilt
+cargo install markdown-viewer-rs    # from source</code></pre>
+      </article>
+      <article>
+        <h3>From source</h3>
+        <p>Needs Rust 1.91 or newer (<a href="https://rustup.rs/">rustup</a>).</p>
+        <pre><code>git clone https://github.com/mdellavo/markdown-viewer
+cd markdown-viewer
+cargo install --path .</code></pre>
+      </article>
+    </div>
+
+    <h3 class="sub">Then try it</h3>
+<pre><code>markdown-viewer --watch README.md   # one file, live
+markdown-viewer                     # browse the current folder
+markdown-viewer --native notes.md   # in a native window
+markdown-viewer https://github.com/mdellavo/markdown-viewer/blob/main/examples/example.md</code></pre>
+  </div>
+</section>
+
+<section id="dependencies">
+  <div class="wrap">
+    <h2>Native dependencies</h2>
+    <p class="intro">The released binaries need nothing else to run: every stylesheet,
+      font and script library is built in. A few features use programs or
+      system libraries when they're present.</p>
+
+    <h3 class="sub">Native windows</h3>
+    <table>
+      <thead><tr><th>Platform</th><th>Web engine</th><th>What you need</th></tr></thead>
+      <tbody>
+        <tr><td>macOS</td><td>WebKit</td><td>Nothing: part of macOS, built into every binary</td></tr>
+        <tr><td>Windows</td><td>WebView2</td><td>Nothing: part of Windows 10 and 11, built into every binary</td></tr>
+        <tr><td>Linux</td><td>WebKitGTK 4.1</td><td>Build with the <code>native</code> feature (the released Linux binaries and packages leave it out, so they run without these libraries)</td></tr>
+      </tbody>
+    </table>
+<pre><code><span class="c"># Linux: install WebKitGTK and GTK 3, then build with native windows</span>
+sudo apt install libwebkit2gtk-4.1-dev libgtk-3-dev   <span class="c"># Debian, Ubuntu</span>
+sudo dnf install webkit2gtk4.1-devel gtk3-devel       <span class="c"># Fedora</span>
+sudo pacman -S webkit2gtk-4.1 gtk3                     <span class="c"># Arch</span>
+cargo install markdown-viewer-rs --features native</code></pre>
+    <p class="note">The program then needs the WebKitGTK runtime library (<code>libwebkit2gtk-4.1-0</code>
+      on Debian and Ubuntu) wherever it runs. File dialogs use <code>xdg-desktop-portal</code>,
+      which GNOME and KDE include.</p>
+
+    <h3 class="sub">Optional programs</h3>
+    <table>
+      <thead><tr><th>Feature</th><th>Uses</th></tr></thead>
+      <tbody>
+        <tr><td><code>--pdf</code> export</td><td>Chrome, Chromium, Edge, Brave or Vivaldi</td></tr>
+        <tr><td>Git changes, blame, <code>--diff</code>, "last changed" footer</td><td><code>git</code></td></tr>
+        <tr><td>Opening web addresses, <code>--check-links --online</code></td><td><code>curl</code></td></tr>
+        <tr><td><code>```dot</code> blocks</td><td><a href="https://graphviz.org">Graphviz</a></td></tr>
+        <tr><td><code>```plantuml</code> blocks</td><td><a href="https://plantuml.com">PlantUML</a></td></tr>
+        <tr><td><code>```d2</code> blocks</td><td><a href="https://d2lang.com">D2</a></td></tr>
+      </tbody>
+    </table>
+    <p class="note">Without one of these, the rest still works. A diagram block whose program is
+      missing shows its source and says what to install.</p>
+
+    <h3 class="sub">Building</h3>
+    <p class="note">Rust 1.91 or newer. On Windows, rustup also needs Visual Studio's C++ build
+      tools (it offers to install them). Nothing else, except WebKitGTK for native windows on Linux.</p>
+  </div>
+</section>
+
+</main>
+
+<footer>
+  <div class="wrap">
+    <p><img src="icon.svg" alt="" width="20" height="20"> markdown-viewer is MIT licensed.
+      <a href="https://github.com/mdellavo/markdown-viewer">Source</a> ·
+      <a href="https://github.com/mdellavo/markdown-viewer/releases">Releases</a> ·
+      <a href="https://github.com/mdellavo/markdown-viewer/blob/main/CHANGELOG.md">Changelog</a> ·
+      <a href="https://github.com/mdellavo/markdown-viewer/issues">Issues</a></p>
+  </div>
+</footer>
+
+</body>
+</html>

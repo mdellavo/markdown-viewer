@@ -4,6 +4,8 @@ Render a Markdown file with GitHub styling and view it in your browser, with
 live reload while you edit. A small, fast, offline alternative to
 [grip](https://github.com/joeyespo/grip) and Marked 2.
 
+**Website:** [mdellavo.github.io/markdown-viewer](https://mdellavo.github.io/markdown-viewer/)
+
 <p align="center">
   <img alt="markdown-viewer showing a document with a contents sidebar, a tip alert, a Mermaid flowchart, a math formula and highlighted Rust code" src="docs/screenshot-light.png">
   <br>

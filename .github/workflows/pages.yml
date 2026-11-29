@@ -1,0 +1,38 @@
+name: Pages
+
+# The landing page in site/, with the README's screenshots from docs/
+# (docs/screenshots.sh and docs/demo.sh keep those up to date).
+on:
+  push:
+    branches: [main]
+    paths: [site/**, docs/*.png, docs/*.gif, .github/workflows/pages.yml]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  pages: write
+  id-token: write
+
+concurrency:
+  group: pages
+  cancel-in-progress: true
+
+jobs:
+  deploy:
+    runs-on: ubuntu-latest
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    steps:
+      - uses: actions/checkout@v7
+      - name: Assemble the site
+        run: |
+          mkdir -p _site
+          cp -R site/. _site/
+          cp docs/screenshot-light.png docs/screenshot-dark.png docs/demo-light.gif docs/demo-dark.gif _site/
+      - uses: actions/configure-pages@v5
+      - uses: actions/upload-pages-artifact@v4
+        with:
+          path: _site
+      - id: deployment
+        uses: actions/deploy-pages@v4
