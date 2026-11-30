@@ -3177,6 +3177,7 @@ fn explorer_integration_installs_and_uninstalls() {
 #[cfg(mdv_native)]
 #[test]
 fn native_tray_starts_at_login() {
+    #[cfg(not(windows))]
     let dir = tempfile::tempdir().unwrap();
     #[cfg(windows)]
     let place = format!(r"Software\MarkdownViewerTest{}\Run", std::process::id());
