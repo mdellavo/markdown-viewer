@@ -43,7 +43,7 @@ fn paths() -> Result<Paths> {
 
 pub fn install() -> Result<()> {
     let p = paths()?;
-    let exe = stable_exe_path()?;
+    let exe = crate::platform::stable_exe()?;
 
     let staging = tempfile::tempdir()?;
     let built = staging.path().join(format!("{APP_NAME}.app"));
@@ -94,22 +94,6 @@ pub fn uninstall() -> Result<()> {
         println!("Finder integration is not installed.");
     }
     Ok(())
-}
-
-/// The path the app should run. Homebrew installs into a versioned Cellar
-/// directory that changes on every upgrade, so prefer its stable
-/// `<prefix>/bin` link when we're running from one.
-fn stable_exe_path() -> Result<PathBuf> {
-    let exe = std::env::current_exe().context("cannot find this program's path")?;
-    let parts: Vec<_> = exe.components().collect();
-    if let Some(i) = parts.iter().position(|c| c.as_os_str() == "Cellar") {
-        let prefix: PathBuf = parts[..i].iter().collect();
-        let linked = prefix.join("bin").join("markdown-viewer");
-        if linked.exists() {
-            return Ok(linked);
-        }
-    }
-    Ok(exe)
 }
 
 fn build_app(app: &Path, exe: &Path, log: &Path) -> Result<()> {

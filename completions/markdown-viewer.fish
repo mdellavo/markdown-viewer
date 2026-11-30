@@ -36,6 +36,8 @@ complete -c markdown-viewer -l exit-when-closed -d 'With --watch: exit once the 
 complete -c markdown-viewer -l keep-running -d 'With --watch: keep serving after the window is closed (until Ctrl-C)'
 complete -c markdown-viewer -l background -d 'Internal: this is the background viewer started for a page opened without --watch (see `launch_in_background`)'
 complete -c markdown-viewer -l tray -d 'A menu bar (macOS) or tray icon listing the running viewers, to bring one forward or stop it. Runs until quit from its menu; add it to your login items to have it always'
+complete -c markdown-viewer -l install-tray -d 'Start the tray (`--tray`) at login, for your user, and now: a LaunchAgent on macOS, the Run key on Windows, an autostart entry on Linux'
+complete -c markdown-viewer -l uninstall-tray -d 'Stop starting the tray at login'
 complete -c markdown-viewer -l number-headings -d 'Number headings (1, 1.1, 1.2, …)'
 complete -c markdown-viewer -l line-numbers -d 'Number the lines of every code block (or per block, with `showLineNumbers` in its info string)'
 complete -c markdown-viewer -l obsidian -d 'Obsidian notes: [[wiki links]], ![[embeds]], callouts, ==highlights== and %%comments%%. On by default inside a vault (a .obsidian folder)'

@@ -4,7 +4,7 @@
 .SH NAME
 markdown\-viewer \- Render a Markdown file with GitHub styling and live\-reload it in your browser
 .SH SYNOPSIS
-\fBmarkdown\-viewer\fR [\fB\-w\fR|\fB\-\-watch\fR] [\fB\-o\fR|\fB\-\-output\fR] [\fB\-\-pdf\fR] [\fB\-\-clipboard\fR] [\fB\-\-goto\fR] [\fB\-\-if\-running\fR] [\fB\-\-check\-links\fR] [\fB\-\-diff\fR] [\fB\-\-recent\fR] [\fB\-\-online\fR] [\fB\-\-lint\fR] [\fB\-p\fR|\fB\-\-port\fR] [\fB\-\-no\-open\fR] [\fB\-\-browser\fR] [\fB\-\-app\fR] [\fB\-\-window\fR] [\fB\-\-tab\fR] [\fB\-\-native\fR] [\fB\-\-exit\-when\-closed\fR] [\fB\-\-keep\-running\fR] [\fB\-\-tray\fR] [\fB\-\-install\-finder\fR] [\fB\-\-uninstall\-finder\fR] [\fB\-\-install\-explorer\fR] [\fB\-\-uninstall\-explorer\fR] [\fB\-\-install\-desktop\fR] [\fB\-\-uninstall\-desktop\fR] [\fB\-\-theme\fR] [\fB\-\-style\fR] [\fB\-\-css\fR] [\fB\-\-number\-headings\fR] [\fB\-\-line\-numbers\fR] [\fB\-\-front\-matter\fR] [\fB\-\-obsidian\fR] [\fB\-\-no\-obsidian\fR] [\fB\-\-editor\fR] [\fB\-h\fR|\fB\-\-help\fR] [\fB\-V\fR|\fB\-\-version\fR] [\fIFILE\fR] 
+\fBmarkdown\-viewer\fR [\fB\-w\fR|\fB\-\-watch\fR] [\fB\-o\fR|\fB\-\-output\fR] [\fB\-\-pdf\fR] [\fB\-\-clipboard\fR] [\fB\-\-goto\fR] [\fB\-\-if\-running\fR] [\fB\-\-check\-links\fR] [\fB\-\-diff\fR] [\fB\-\-recent\fR] [\fB\-\-online\fR] [\fB\-\-lint\fR] [\fB\-p\fR|\fB\-\-port\fR] [\fB\-\-no\-open\fR] [\fB\-\-browser\fR] [\fB\-\-app\fR] [\fB\-\-window\fR] [\fB\-\-tab\fR] [\fB\-\-native\fR] [\fB\-\-exit\-when\-closed\fR] [\fB\-\-keep\-running\fR] [\fB\-\-tray\fR] [\fB\-\-install\-tray\fR] [\fB\-\-uninstall\-tray\fR] [\fB\-\-install\-finder\fR] [\fB\-\-uninstall\-finder\fR] [\fB\-\-install\-explorer\fR] [\fB\-\-uninstall\-explorer\fR] [\fB\-\-install\-desktop\fR] [\fB\-\-uninstall\-desktop\fR] [\fB\-\-theme\fR] [\fB\-\-style\fR] [\fB\-\-css\fR] [\fB\-\-number\-headings\fR] [\fB\-\-line\-numbers\fR] [\fB\-\-front\-matter\fR] [\fB\-\-obsidian\fR] [\fB\-\-no\-obsidian\fR] [\fB\-\-editor\fR] [\fB\-h\fR|\fB\-\-help\fR] [\fB\-V\fR|\fB\-\-version\fR] [\fIFILE\fR] 
 .SH DESCRIPTION
 Render a Markdown file with GitHub styling and live\-reload it in your browser
 .SH OPTIONS
@@ -71,6 +71,12 @@ With \-\-watch: keep serving after the window is closed (until Ctrl\-C)
 .TP
 \fB\-\-tray\fR
 A menu bar (macOS) or tray icon listing the running viewers, to bring one forward or stop it. Runs until quit from its menu; add it to your login items to have it always
+.TP
+\fB\-\-install\-tray\fR
+Start the tray (`\-\-tray`) at login, for your user, and now: a LaunchAgent on macOS, the Run key on Windows, an autostart entry on Linux
+.TP
+\fB\-\-uninstall\-tray\fR
+Stop starting the tray at login
 .TP
 \fB\-\-install\-finder\fR
 macOS: add "Markdown Viewer" to Finder (Open With, double\-click and a right\-click Quick Action) for the current user

@@ -120,6 +120,15 @@ jobs:
           dpkg -s markdown-viewer-native | grep -q 'Depends:.*webkit2gtk'
           markdown-viewer --version
           printf '# Hello\n' | markdown-viewer - -o - | grep -q '<h1'
+      # dnf resolves the native .rpm's library dependencies (WebKitGTK).
+      - name: Install the native .rpm on Fedora and run it
+        if: matrix.target == 'x86_64-unknown-linux-gnu'
+        run: |
+          docker run --rm -v "$PWD/dist:/dist:ro" fedora:latest sh -c '
+            dnf install -y -q /dist/markdown-viewer-native-*.x86_64.rpm &&
+            rpm -q --conflicts markdown-viewer-native | grep -q "^markdown-viewer" &&
+            markdown-viewer --version &&
+            printf "# Hello\n" | markdown-viewer - -o - | grep -q "<h1"'
       - name: Check the Homebrew formula generator
         if: matrix.target == 'x86_64-unknown-linux-gnu'
         run: |

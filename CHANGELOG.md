@@ -6,6 +6,14 @@ and this project uses [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
 
+### Added
+
+- `--install-tray` starts the tray (`--tray`) at login, and now: a
+  LaunchAgent on macOS, the `Run` key on Windows, an autostart entry on
+  Linux. `--uninstall-tray` removes it. Only one tray runs at a time.
+- Linux: an `.rpm` of `markdown-viewer-native` (Fedora, RHEL), beside the
+  `.deb`.
+
 ## [0.20.0] - 2026-11-29
 
 ### Added

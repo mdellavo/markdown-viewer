@@ -87,10 +87,15 @@ sudo apt install ./markdown-viewer_*_amd64.deb      # Debian, Ubuntu
 sudo dnf install ./markdown-viewer-*.x86_64.rpm     # Fedora, RHEL
 ```
 
-For [native windows](#native-windows) on Debian and Ubuntu, install
-`markdown-viewer-native` instead (it replaces `markdown-viewer`, and brings
-in WebKitGTK): `sudo apt install ./markdown-viewer-native_*_amd64.deb`. The
-`markdown-viewer-native-<target>.tar.gz` archives are the same build.
+For [native windows](#native-windows), install `markdown-viewer-native`
+instead. It replaces `markdown-viewer` and brings in WebKitGTK:
+
+```sh
+sudo apt install ./markdown-viewer-native_*_amd64.deb        # Debian, Ubuntu
+sudo dnf install ./markdown-viewer-native-*.x86_64.rpm       # Fedora, RHEL
+```
+
+The `markdown-viewer-native-<target>.tar.gz` archives are the same build.
 
 On Windows, with [Scoop](https://scoop.sh) (x64 and ARM64):
 
@@ -480,6 +485,8 @@ markdown-viewer --version                # version, commit and build details
 | `--install-explorer` | Windows: add Markdown Viewer to Explorer's Open With for your user |
 | `--uninstall-explorer` | Windows: remove the Explorer integration |
 | `--tray` | A menu bar or tray icon listing the running viewers, to show or stop them |
+| `--install-tray` | Start the tray at login (and now), for your user |
+| `--uninstall-tray` | Stop starting the tray at login |
 
 Exit status: 0 on success, 1 when `--lint` or `--check-links` found
 problems, and 2 for errors (a file that can't be read, bad options). Errors
@@ -692,9 +699,12 @@ where you choose.
 `markdown-viewer --tray` adds a menu bar icon (macOS) or tray icon
 (Windows, Linux) listing the running viewers, native or in a browser, to
 bring one forward or stop it (**Stop All** stops them all). It opens no
-windows of its own and runs until you quit it from its menu, so it can be
-a login item. On Linux it needs a desktop with tray icons
-(AppIndicator), as GNOME's extension or KDE provide.
+windows of its own and runs until you quit it from its menu. Only one runs
+at a time. `markdown-viewer --install-tray` starts it at login (and now): a
+LaunchAgent on macOS, the `Run` key on Windows, an autostart entry on Linux,
+for your user only. `--uninstall-tray` stops that. On Linux it needs a
+desktop with tray icons (AppIndicator), as GNOME's extension or KDE
+provide.
 
 Pages are the same pages, served the same way, so everything else works as
 in a browser. The Finder app and the Linux `.desktop` entry follow the
@@ -1476,28 +1486,73 @@ the Markdown itself with the same highlighter.
   NUL-separated one replacing the page (`some-generator | markdown-viewer`).
 - [ ] `--size 1200x800` and `--at X,Y` for where a new window opens.
 
-**Native windows**
+**Native integration**
 
+*The app*
+
+- [ ] One app for every folder: a native viewer that serves windows for
+  several folders, so a real macOS app bundle can replace the Finder
+  droplet and Finder, Open With, Spotlight and the Dock all show one
+  "Markdown Viewer". Launched on its own, it opens the Recent page.
+- [ ] Release the app: `Markdown Viewer.app` in each release and a
+  Homebrew cask (`brew install --cask`), signed and notarized; on Windows
+  an installer that adds Start menu and Open With entries.
+- [ ] A `markdown-viewer://` address scheme (`markdown-viewer://open?file=…&line=…`),
+  so editors, notes and web pages can open a file at a line.
 - [ ] Tabs on Windows and Linux: a tab bar holding several pages in one
   window (macOS has its own tabs).
-- [ ] One app for every folder: a native viewer that serves windows for
-  several folders, so a real macOS app bundle (signed and notarized) can
-  replace the Finder droplet and Finder, Open With and the Dock all show
-  the same app.
-- [ ] `--pdf` through WebKit for very large pages: the feature tour
-  (`examples/example.md`) stalls in WebKit on macOS, so it's printed
-  through Chrome there for now.
-- [ ] An `.rpm` with native windows, beside the `.deb`.
+- [ ] Keep the system's recent documents up to date: the Dock and File >
+  Open Recent on macOS, jump lists on the Windows taskbar, and recently
+  used files on Linux desktops.
+
+*Previews and search*
+
+- [ ] Quick Look on macOS (space on a `.md` file in Finder, with
+  thumbnails), a preview handler and thumbnails in Windows Explorer, and a
+  thumbnailer for Linux file managers.
+- [ ] A **Preview Markdown** service: select Markdown text in any app and
+  see it rendered (the Services menu on macOS, a tray item for the
+  clipboard elsewhere).
+- [ ] Search your notes from the desktop: a GNOME search provider and a
+  KDE KRunner plugin, and Raycast and Alfred extensions listing recent
+  files and headings.
+
+*The tray*
+
+- [ ] Recent files, Preview Clipboard and a quick open in the tray menu,
+  not only the running viewers.
+- [ ] A global shortcut (set in the settings file) that brings the
+  newest viewer forward, or previews the clipboard.
+- [ ] Drop files on the Dock or tray icon to open them.
+
+*Sharing and exporting*
+
+- [ ] The system's Share menu (macOS) and Share sheet (Windows) for the
+  page, as PDF or HTML.
+- [ ] Copy a diagram, chart or formula as an image, with the native
+  clipboard, from a right-click menu.
+- [ ] **Export as PDF** and **Export as HTML** Quick Actions in Finder and
+  Explorer's right-click menu, without opening a window.
+- [ ] Shortcuts actions on macOS ("Render Markdown", "Export PDF"), and
+  PowerToys Run / Command Palette entries on Windows.
+
+*Look and feel*
+
+- [ ] Translucent sidebars where the system has them (macOS vibrancy,
+  Windows 11 Mica).
+- [ ] A small floating preview window that follows your editor's
+  file, kept on top and half transparent when not in use.
+- [ ] Desktop notifications when a watched file gets lint or link
+  problems, or a background viewer stops with an error.
+- [ ] Pinch to zoom and two-finger swipes for back and forward in native
+  windows.
 
 **Platform and packaging**
 
-- [ ] Quick Look on macOS: press space on a `.md` file in Finder, and a
-  preview handler for Windows Explorer.
 - [ ] A browser per file type or folder in the settings file, and a
   toolbar button to open the page in your everyday browser.
 - [ ] The VS Code extension on the Marketplace and Open VSX.
-- [ ] A Nix flake, a winget package, a Flatpak, and a Windows installer
-  that registers `.md` files.
+- [ ] A Nix flake, a winget package and a Flatpak.
 - [ ] A GitHub Action and a pre-commit hook for `--check-links` and
   `--lint`.
 - [ ] An optional update check, off by default.

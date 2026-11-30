@@ -60,6 +60,16 @@ assets = [
     { source = "assets/macos/AppIcon.svg", dest = "/usr/share/icons/hicolor/scalable/apps/markdown-viewer.svg", mode = "644" },
 ]
 
+# The same package built with native windows (`--features native`): its
+# library dependencies (WebKitGTK, GTK) come from the binary (`ldd`). It
+# conflicts with the plain package; it doesn't also provide it, which rpm
+# would count as conflicting with itself.
+[package.metadata.generate-rpm.variants.native]
+name = "markdown-viewer-native"
+
+[package.metadata.generate-rpm.variants.native.conflicts]
+markdown-viewer = "*"
+
 [package.metadata.binstall]
 pkg-url = "{ repo }/releases/download/v{ version }/markdown-viewer-{ target }.tar.gz"
 bin-dir = "markdown-viewer-{ target }/{ bin }{ binary-ext }"
@@ -152,7 +162,7 @@ version = "0.62"
 version = "0.58"
 [target.'cfg(windows)'.dependencies.windows-sys]
 version = "0.61"
-features = ["Win32_Foundation", "Win32_UI_Shell", "Win32_UI_WindowsAndMessaging"]
+features = ["Win32_Foundation", "Win32_System_Console", "Win32_UI_Shell", "Win32_UI_WindowsAndMessaging"]
 
 [target.'cfg(target_os = "linux")'.dependencies]
 muda = { version = "0.22", optional = true }

@@ -11,6 +11,8 @@ use clap::{CommandFactory, Parser};
 mod abbr;
 mod about;
 mod asciimath;
+#[cfg(mdv_native)]
+mod autostart;
 mod blame;
 mod browser;
 mod calendar;
@@ -188,6 +190,16 @@ struct Cli {
     /// to your login items to have it always.
     #[arg(long, exclusive = true)]
     tray: bool,
+
+    /// Start the tray (`--tray`) at login, for your user, and now: a
+    /// LaunchAgent on macOS, the Run key on Windows, an autostart entry on
+    /// Linux.
+    #[arg(long, exclusive = true)]
+    install_tray: bool,
+
+    /// Stop starting the tray at login.
+    #[arg(long, exclusive = true)]
+    uninstall_tray: bool,
 
     /// macOS: add "Markdown Viewer" to Finder (Open With, double-click and a
     /// right-click Quick Action) for the current user.
@@ -530,6 +542,16 @@ fn run(cli: Cli) -> Result<()> {
         tray::run();
         #[cfg(not(mdv_native))]
         bail!("--tray needs a build with native windows (on Linux, the `native` feature)");
+    }
+    if cli.install_tray || cli.uninstall_tray {
+        #[cfg(mdv_native)]
+        return if cli.install_tray {
+            autostart::install()
+        } else {
+            autostart::uninstall()
+        };
+        #[cfg(not(mdv_native))]
+        bail!("the tray needs a build with native windows (on Linux, the `native` feature)");
     }
     if cli.install_finder || cli.uninstall_finder {
         return finder_integration(cli.install_finder);

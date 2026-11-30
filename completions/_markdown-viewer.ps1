@@ -52,6 +52,8 @@ Register-ArgumentCompleter -Native -CommandName 'markdown-viewer' -ScriptBlock {
             [CompletionResult]::new('--keep-running', '--keep-running', [CompletionResultType]::ParameterName, 'With --watch: keep serving after the window is closed (until Ctrl-C)')
             [CompletionResult]::new('--background', '--background', [CompletionResultType]::ParameterName, 'Internal: this is the background viewer started for a page opened without --watch (see `launch_in_background`)')
             [CompletionResult]::new('--tray', '--tray', [CompletionResultType]::ParameterName, 'A menu bar (macOS) or tray icon listing the running viewers, to bring one forward or stop it. Runs until quit from its menu; add it to your login items to have it always')
+            [CompletionResult]::new('--install-tray', '--install-tray', [CompletionResultType]::ParameterName, 'Start the tray (`--tray`) at login, for your user, and now: a LaunchAgent on macOS, the Run key on Windows, an autostart entry on Linux')
+            [CompletionResult]::new('--uninstall-tray', '--uninstall-tray', [CompletionResultType]::ParameterName, 'Stop starting the tray at login')
             [CompletionResult]::new('--number-headings', '--number-headings', [CompletionResultType]::ParameterName, 'Number headings (1, 1.1, 1.2, …)')
             [CompletionResult]::new('--line-numbers', '--line-numbers', [CompletionResultType]::ParameterName, 'Number the lines of every code block (or per block, with `showLineNumbers` in its info string)')
             [CompletionResult]::new('--obsidian', '--obsidian', [CompletionResultType]::ParameterName, 'Obsidian notes: [[wiki links]], ![[embeds]], callouts, ==highlights== and %%comments%%. On by default inside a vault (a .obsidian folder)')

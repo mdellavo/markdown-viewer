@@ -23,6 +23,27 @@ enum Ev {
 const EVERY: Duration = Duration::from_secs(3);
 
 pub fn run() -> ! {
+    // One tray at a time (login may start one while another runs): a lock
+    // the system drops when the process ends.
+    let lock = crate::config::state_path()
+        .and_then(|p| p.parent().map(|d| d.join("tray.lock")))
+        .and_then(|path| {
+            let _ = std::fs::create_dir_all(path.parent()?);
+            std::fs::OpenOptions::new()
+                .create(true)
+                .truncate(false)
+                .write(true)
+                .open(path)
+                .ok()
+        });
+    if let Some(file) = &lock
+        && file.try_lock().is_err()
+    {
+        eprintln!("markdown-viewer: the tray is already running");
+        std::process::exit(0);
+    }
+    #[cfg(windows)]
+    free_console();
     #[cfg_attr(not(target_os = "macos"), allow(unused_mut))]
     let mut event_loop = EventLoopBuilder::<Ev>::with_user_event().build();
     #[cfg(target_os = "macos")]
@@ -42,8 +63,8 @@ pub fn run() -> ! {
     let mut viewers: Vec<Entry> = Vec::new();
     event_loop.run(move |event, _, control_flow| {
         *control_flow = ControlFlow::WaitUntil(Instant::now() + EVERY);
-        // The icon lasts as long as the loop.
-        let _ = &tray;
+        // The icon and the lock last as long as the loop.
+        let _ = (&tray, &lock);
         match event {
             Event::NewEvents(StartCause::Init) => {
                 // Made once the loop runs (macOS needs it then).
@@ -102,6 +123,20 @@ pub fn run() -> ! {
             _ => {}
         }
     })
+}
+
+/// Windows opens a console for us when started at login: let it go, unless
+/// a terminal shares it (run from a prompt, the messages stay there).
+#[cfg(windows)]
+fn free_console() {
+    use windows_sys::Win32::System::Console::{FreeConsole, GetConsoleProcessList};
+    let mut ids = [0u32; 2];
+    // SAFETY: a buffer of the length given.
+    let sharing = unsafe { GetConsoleProcessList(ids.as_mut_ptr(), ids.len() as u32) };
+    if sharing == 1 {
+        // SAFETY: detaching from our own console.
+        unsafe { FreeConsole() };
+    }
 }
 
 /// Look for running viewers off the event loop (each is asked, which can

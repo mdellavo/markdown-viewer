@@ -3171,3 +3171,86 @@ fn explorer_integration_installs_and_uninstalls() {
         "/f",
     ]);
 }
+
+/// `--install-tray` / `--uninstall-tray`, into a test place (nothing is
+/// started): the login entry runs `--tray`, and is removed again.
+#[cfg(mdv_native)]
+#[test]
+fn native_tray_starts_at_login() {
+    let dir = tempfile::tempdir().unwrap();
+    #[cfg(windows)]
+    let place = format!(r"Software\MarkdownViewerTest{}\Run", std::process::id());
+    #[cfg(not(windows))]
+    let place = dir.path().to_string_lossy().into_owned();
+    let run = |flag: &str| {
+        let out = mdv()
+            .env("MARKDOWN_VIEWER_AUTOSTART", &place)
+            .arg(flag)
+            .output()
+            .unwrap();
+        assert!(
+            out.status.success(),
+            "{}",
+            String::from_utf8_lossy(&out.stderr)
+        );
+    };
+    run("--install-tray");
+    #[cfg(target_os = "macos")]
+    let entry = dir
+        .path()
+        .join("io.github.mdellavo.markdown-viewer.tray.plist");
+    #[cfg(target_os = "linux")]
+    let entry = dir.path().join("markdown-viewer-tray.desktop");
+    #[cfg(not(windows))]
+    {
+        let text = std::fs::read_to_string(&entry).unwrap();
+        assert!(
+            text.contains("markdown-viewer") && text.contains("--tray"),
+            "{text}"
+        );
+        run("--uninstall-tray");
+        assert!(!entry.exists(), "removed");
+    }
+    #[cfg(windows)]
+    {
+        let query = || {
+            Command::new("reg")
+                .args([
+                    "query",
+                    &format!(r"HKCU\{place}"),
+                    "/v",
+                    "Markdown Viewer Tray",
+                ])
+                .output()
+                .unwrap()
+        };
+        let found = query();
+        let text = String::from_utf8_lossy(&found.stdout);
+        assert!(found.status.success() && text.contains("--tray"), "{text}");
+        run("--uninstall-tray");
+        assert!(!query().status.success(), "removed");
+        let _ = Command::new("reg")
+            .args([
+                "delete",
+                &format!(r"HKCU\Software\MarkdownViewerTest{}", std::process::id()),
+                "/f",
+            ])
+            .output();
+    }
+}
+
+/// One tray at a time: a second one says so and leaves.
+#[cfg(all(mdv_native, any(target_os = "macos", windows)))]
+#[test]
+fn only_one_tray_runs() {
+    let first = mdv().arg("--tray").spawn().unwrap();
+    let _first = Running(first);
+    std::thread::sleep(Duration::from_secs(3));
+    let second = mdv().arg("--tray").output().unwrap();
+    assert!(second.status.success());
+    assert!(
+        String::from_utf8_lossy(&second.stderr).contains("already running"),
+        "{}",
+        String::from_utf8_lossy(&second.stderr)
+    );
+}

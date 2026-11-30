@@ -243,6 +243,13 @@ small viewer UI: toolbar, contents/files sidebar, keyboard shortcuts.
   (`instances::running`, rechecked every 3 s off the event loop): Show
   (`send_window`, else the browser) and Stop (`POST /__mdv/stop` with
   `X-MDV`, which calls `request_stop`).
+- `src/autostart.rs`: `--install-tray`/`--uninstall-tray`, starting
+  `--tray` at login (LaunchAgent loaded with `launchctl`, the `Run` key, an
+  XDG autostart entry), with `platform::stable_exe` (Homebrew's stable
+  link, not the Cellar). `MARKDOWN_VIEWER_AUTOSTART` puts the entry in a
+  test place and starts nothing. The tray holds `tray.lock` (next to the
+  state file) so only one runs, and on Windows drops the console it was
+  started with unless a terminal shares it.
 - `src/explorer.rs` (Windows): `--install-explorer`, a ProgID and an
   Applications entry under `HKCU\Software\Classes` and `OpenWithProgids`
   for each extension. `MARKDOWN_VIEWER_REGISTRY_ROOT` moves it (tests).
@@ -414,8 +421,8 @@ small viewer UI: toolbar, contents/files sidebar, keyboard shortcuts.
   completions and man page; `.deb` and `.rpm` on Linux), used by both the
   release workflow and CI. `package.sh TARGET native` packages the Linux
   build with `--features native` (built into `target/native`) as
-  `markdown-viewer-native` (a cargo-deb variant; no `.rpm`). Releases have
-  28 files.
+  `markdown-viewer-native` (cargo-deb and cargo-generate-rpm variants).
+  Releases have 32 files.
 - `packaging/homebrew/formula.sh`: generates the Homebrew formula for a release.
 - `packaging/package.ps1`: the Windows counterpart of `package.sh` (a zip).
 - `packaging/scoop/manifest.sh`: generates the Scoop manifest for

@@ -9,7 +9,7 @@
 #        packaging/package.sh <target> native   (Linux: after cargo build --release
 #          --target <target> --features native --target-dir target/native)
 #   The second makes markdown-viewer-native-<target>.tar.gz and a
-#   markdown-viewer-native .deb (native windows; needs WebKitGTK).
+#   markdown-viewer-native .deb and .rpm (native windows; need WebKitGTK).
 # Linux packages need cargo-deb and cargo-generate-rpm installed.
 set -euo pipefail
 
@@ -53,6 +53,8 @@ case "$target" in
       mkdir -p "$(dirname "$plain")"
       cp "$binary" "$plain"
       deb=$(cargo deb --target "$target" --variant native --no-build --no-strip --output "dist/" | tail -1)
+      cargo generate-rpm --target "$target" --variant native \
+        -o "dist/markdown-viewer-native-${version}-1.${arch}.rpm"
       rm "$plain"
       [ -f "$plain.plain" ] && mv "$plain.plain" "$plain"
       mv "$deb" "dist/markdown-viewer-native_${version}_${debarch}.deb"

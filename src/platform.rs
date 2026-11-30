@@ -206,6 +206,25 @@ pub fn default_browser() -> Option<PathBuf> {
     exe_from_command(&command)
 }
 
+/// This program's path, as something started later (at login, from
+/// Finder) should run it. Homebrew installs into a versioned Cellar folder
+/// that changes on every upgrade, so prefer its stable `<prefix>/bin` link
+/// when running from one.
+#[cfg_attr(not(any(target_os = "macos", mdv_native)), allow(dead_code))]
+pub fn stable_exe() -> anyhow::Result<std::path::PathBuf> {
+    use anyhow::Context as _;
+    let exe = std::env::current_exe().context("cannot find this program's path")?;
+    let parts: Vec<_> = exe.components().collect();
+    if let Some(i) = parts.iter().position(|c| c.as_os_str() == "Cellar") {
+        let prefix: std::path::PathBuf = parts[..i].iter().collect();
+        let linked = prefix.join("bin").join("markdown-viewer");
+        if linked.exists() {
+            return Ok(linked);
+        }
+    }
+    Ok(exe)
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
