@@ -17,6 +17,40 @@
   var queue = Promise.resolve();
   var events = null;
 
+  // `--debug`: tell the server what happens to this page (it prints it).
+  var debug = script && script.dataset.debug === "true";
+  function report(event, detail) {
+    if (!debug) return;
+    try {
+      fetch("/__mdv/log", {
+        method: "POST",
+        headers: { "Content-Type": "application/json", "X-MDV": "1" },
+        body: JSON.stringify({ doc: doc, event: event, detail: detail ? String(detail) : "" }),
+        keepalive: true
+      }).catch(function () {});
+    } catch (e) {}
+  }
+  if (debug) {
+    report("opened", location.href + (window.mdvNative ? " (native window)" : ""));
+    window.addEventListener("load", function () {
+      report("loaded", Math.round(performance.now()) + " ms");
+    });
+    document.addEventListener("visibilitychange", function () {
+      report(document.visibilityState);
+    });
+    window.addEventListener("focus", function () { report("focused"); });
+    window.addEventListener("blur", function () { report("unfocused"); });
+    window.addEventListener("pagehide", function (e) {
+      report(e.persisted ? "left (kept in history)" : "closed or left");
+    });
+    window.addEventListener("error", function (e) {
+      report("script error", (e.message || e) + (e.filename ? " at " + e.filename + ":" + e.lineno : ""));
+    });
+    window.addEventListener("unhandledrejection", function (e) {
+      report("unhandled rejection", e.reason && (e.reason.stack || e.reason));
+    });
+  }
+
   // A place to prepare content off the page: inert, so its images, video
   // and audio aren't fetched until it's on the page.
   function staging() {
@@ -161,7 +195,10 @@
   }
 
   function later(work) {
-    queue = queue.then(work).catch(function (err) { console.error("markdown-viewer:", err); });
+    queue = queue.then(work).catch(function (err) {
+      console.error("markdown-viewer:", err);
+      report("update failed", err && (err.stack || err));
+    });
   }
 
   function connect(have) {
@@ -170,13 +207,14 @@
     events.addEventListener("update", function (e) {
       var id = e.lastEventId, html = e.data;
       later(function () {
-        return fullSync(parse(html)).then(function () { current = id; });
+        return fullSync(parse(html)).then(function () { current = id; report("updated", "whole page, version " + id); });
       });
     });
     events.addEventListener("patch", function (e) {
       var id = e.lastEventId, patch = JSON.parse(e.data);
       later(function () {
         return applyPatch(patch).then(function (applied) {
+          report(applied ? "patched" : "patch didn't fit; reloading", "version " + id);
           if (applied) current = id;
           // Out of step (shouldn't happen): start again with the whole page.
           else connect("");
@@ -187,6 +225,7 @@
     // document first if this page shows another one.
     events.addEventListener("goto", function (e) {
       var msg = JSON.parse(e.data);
+      report("goto", msg.doc + ":" + msg.line);
       if (msg.doc === doc) {
         document.dispatchEvent(new CustomEvent("mdv:goto", { detail: { line: msg.line } }));
       } else {
@@ -196,6 +235,7 @@
 
     events.addEventListener("close", function () {
       events.close();
+      report("server stopping", closeOnExit ? "closing the window" : "showing the banner");
       // Browsers only allow this for windows that haven't navigated; if it's
       // refused (or this is a tab the user owns), the banner explains instead.
       // The viewer's own windows close themselves when asked.
@@ -206,9 +246,11 @@
 
     events.addEventListener("error", function () {
       document.title = document.title.replace(/^(⚠ )?/, "⚠ ");
+      report("stream lost");
     });
     events.addEventListener("open", function () {
       document.title = document.title.replace(/^⚠ /, "");
+      report("stream connected");
     });
   }
   connect(current);

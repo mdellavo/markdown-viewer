@@ -30,6 +30,7 @@ pub fn mdv() -> Command {
     let dir = test_dir();
     cmd.env("MARKDOWN_VIEWER_CONFIG", dir.join("config.toml"))
         .env("MARKDOWN_VIEWER_STATE", dir.join("state.json"))
+        .env_remove("MARKDOWN_VIEWER_DEBUG")
         // Piped standard input is read as the document when no FILE is
         // given; tests that want that pipe it themselves.
         .stdin(Stdio::null());

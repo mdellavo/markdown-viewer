@@ -6,6 +6,25 @@ and this project uses [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
 
+### Added
+
+- `--debug` (or `MARKDOWN_VIEWER_DEBUG=1`) prints the configuration in
+  effect (settings file, remembered preferences, command line, environment)
+  and then what happens: server requests with their status and time, pages
+  connecting and leaving, what pages report (opened, loaded, hidden,
+  closed, live updates, script errors), native windows and menu commands,
+  browsers started, file changes and re-renders, and shutdown.
+- `-q`/`--quiet` prints nothing: no addresses, messages, warnings or errors,
+  nor the web engine's own output (the exit status still says whether it
+  worked). `-o -` still writes the page.
+
+### Changed
+
+- `--goto` with native windows opens the file in its own window when the
+  running viewer was started for its folder, instead of moving that
+  viewer's window to it, and scrolls a window already showing the file to
+  the line without bringing it in front of your editor.
+
 ## [0.20.1] - 2026-11-30
 
 ### Added

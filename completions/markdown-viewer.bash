@@ -23,7 +23,7 @@ _markdown__viewer() {
 
     case "${cmd}" in
         markdown__viewer)
-            opts="-w -o -p -h -V --watch --output --pdf --clipboard --goto --if-running --check-links --diff --recent --online --lint --port --no-open --browser --app --window --tab --native --exit-when-closed --keep-running --background --tray --install-tray --uninstall-tray --theme --style --css --number-headings --line-numbers --front-matter --obsidian --no-obsidian --editor --generate-completions --generate-man --install-finder --uninstall-finder --install-desktop --uninstall-desktop --install-explorer --uninstall-explorer --help --version"
+            opts="-w -o -p -q -h -V --watch --output --pdf --clipboard --goto --if-running --check-links --diff --recent --online --lint --port --no-open --browser --app --window --tab --native --exit-when-closed --keep-running --debug --quiet --background --tray --install-tray --uninstall-tray --theme --style --css --number-headings --line-numbers --front-matter --obsidian --no-obsidian --editor --generate-completions --generate-man --install-finder --uninstall-finder --install-desktop --uninstall-desktop --install-explorer --uninstall-explorer --help --version"
             if [[ ${cur} == -* || ${COMP_CWORD} -eq 1 ]] ; then
                 COMPREPLY=( $(compgen -W "${opts}" -- "${cur}") )
                 return 0

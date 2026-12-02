@@ -19,6 +19,7 @@ mod calendar;
 mod chess;
 mod codeblocks;
 mod config;
+mod debug;
 mod desktop;
 mod diagrams;
 mod diffview;
@@ -180,6 +181,19 @@ struct Cli {
     #[arg(long)]
     keep_running: bool,
 
+    /// Print the configuration in effect, then what happens: server
+    /// requests, pages opening and closing (and their script errors),
+    /// native windows and menus, file changes. Opening a page stays in the
+    /// foreground. MARKDOWN_VIEWER_DEBUG=1 does the same without changing
+    /// that (a background viewer logs to viewer.log next to the state file).
+    #[arg(long)]
+    debug: bool,
+
+    /// Print nothing: no addresses, messages, warnings or errors (the exit
+    /// status still says whether it worked). `-o -` still writes the page.
+    #[arg(short, long, conflicts_with = "debug")]
+    quiet: bool,
+
     /// Internal: this is the background viewer started for a page opened
     /// without --watch (see `launch_in_background`).
     #[arg(long, hide = true)]
@@ -284,7 +298,14 @@ const EXIT_PROBLEMS: i32 = 1;
 pub(crate) const EXIT_ERROR: i32 = 2;
 
 fn main() {
-    if let Err(err) = run(Cli::parse()) {
+    let cli = Cli::parse();
+    // A background viewer's output already goes to its pipe and log.
+    if cli.quiet && !cli.background {
+        let page_to_stdout = cli.output.as_deref() == Some(Path::new("-"));
+        platform::silence(!page_to_stdout);
+    }
+    debug::init(cli.debug);
+    if let Err(err) = run(cli) {
         // Whoever was reading our output stopped (`… | head`): stop quietly,
         // as if by SIGPIPE, like other tools.
         if is_broken_pipe(&err) {
@@ -330,10 +351,11 @@ fn stdin_has_data() -> bool {
 }
 
 /// Command-line options merged with the settings file.
+#[derive(Debug)]
 struct Settings {
     style: Style,
     css_path: Option<PathBuf>,
-    css: Option<String>,
+    css: Option<CssText>,
     open: browser::Mode,
     browser: Option<String>,
     port: u16,
@@ -365,14 +387,69 @@ struct Settings {
     recent: bool,
 }
 
+/// A `--css` stylesheet's text (shown by its size in debug output).
+struct CssText(String);
+
+impl std::fmt::Debug for CssText {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        write!(f, "<{} bytes>", self.0.len())
+    }
+}
+
+/// `--debug`: where settings come from and what they say, before they're
+/// merged with the command line.
+fn debug_configuration(cli: &Cli, config: &Config) {
+    debug::block(
+        "config",
+        "markdown-viewer",
+        &format!(
+            "version {}\nexecutable {}\nworking folder {}",
+            about::long_version().lines().next().unwrap_or_default(),
+            std::env::current_exe()
+                .map(|p| p.display().to_string())
+                .unwrap_or_default(),
+            std::env::current_dir()
+                .map(|p| p.display().to_string())
+                .unwrap_or_default(),
+        ),
+    );
+    let path = |p: Option<PathBuf>| match p {
+        Some(p) if p.exists() => p.display().to_string(),
+        Some(p) => format!("{} (not there)", p.display()),
+        None => "(none)".to_string(),
+    };
+    debug::block(
+        "config",
+        "Files",
+        &format!(
+            "settings {}\nstate {}",
+            path(config::config_path()),
+            path(config::state_path())
+        ),
+    );
+    let vars: Vec<String> = std::env::vars()
+        .filter(|(k, _)| {
+            k.starts_with("MARKDOWN_VIEWER_") || k == "BROWSER" || k == "EDITOR" || k == "VISUAL"
+        })
+        .map(|(k, v)| format!("{k}={v}"))
+        .collect();
+    if !vars.is_empty() {
+        debug::block("config", "Environment", &vars.join("\n"));
+    }
+    debug::block("config", "Command line", &format!("{cli:#?}"));
+    debug::block("config", "Settings file", &format!("{config:#?}"));
+    debug::block("config", "Remembered", &format!("{:#?}", Prefs::load()));
+}
+
 impl Settings {
     fn new(cli: &Cli, config: Config) -> Result<Self> {
         let css_path = cli.css.clone().or(config.css.clone());
         let css = match &css_path {
-            Some(p) => Some(
-                std::fs::read_to_string(p)
-                    .with_context(|| format!("cannot read CSS file {}", p.display()))?,
-            ),
+            Some(p) => {
+                Some(CssText(std::fs::read_to_string(p).with_context(|| {
+                    format!("cannot read CSS file {}", p.display())
+                })?))
+            }
             None => None,
         };
         let open = if cli.native {
@@ -479,7 +556,7 @@ impl Settings {
             title,
             theme,
             style: self.style,
-            custom_css: self.css.clone(),
+            custom_css: self.css.as_ref().map(|c| c.0.clone()),
             fixed_theme: self.theme_flag.is_some(),
             number_headings: self.number_headings,
             hide_word_count: !self.word_count,
@@ -585,7 +662,14 @@ fn run(cli: Cli) -> Result<()> {
     if cli.files.len() > 1 && !(cli.check_links || cli.lint) {
         bail!("only --lint and --check-links take more than one FILE");
     }
-    let settings = Settings::new(&cli, Config::load()?)?;
+    let config = Config::load()?;
+    if debug::on() {
+        debug_configuration(&cli, &config);
+    }
+    let settings = Settings::new(&cli, config)?;
+    if debug::on() {
+        debug::block("config", "Settings in effect", &format!("{settings:#?}"));
+    }
     let cwd = std::env::current_dir()?.canonical()?;
 
     // --goto: scroll a viewer that's already showing the file, else start
@@ -594,6 +678,13 @@ fn run(cli: Cli) -> Result<()> {
     if let Some((file, line)) = &goto
         && let Some(url) = instances::find_serving(file)
     {
+        // A native viewer shows each file in its own window (scrolled
+        // there if it has one); a browser one moves its page.
+        if instances::send_window(&url, Some(file), Some(*line)) {
+            mdv_debug!("goto", "{} in its window at {url}", file.display());
+            say(&format!("Showing {}:{line} at {url}", file.display()));
+            return Ok(());
+        }
         if !instances::send_goto(&url, file, *line) {
             bail!("couldn't reach the viewer at {url}");
         }
@@ -613,7 +704,7 @@ fn run(cli: Cli) -> Result<()> {
             && goto.is_none()
             && settings.recent
             && home.as_ref() == Some(&cwd));
-    let watch = cli.watch || goto.is_some() || show_recent;
+    let watch = cli.watch || cli.debug || goto.is_some() || show_recent;
 
     if cli.check_links || cli.lint {
         return check(
@@ -1347,6 +1438,18 @@ fn run_server(
         };
         say(&format!("Serving {shown} at {url}"));
         let exit = exit_policy(cli, settings);
+        mdv_debug!(
+            "server",
+            "serving {} at {url}; first page {:?}; windows: {}; registered: {}; stops: {exit:?}",
+            root.display(),
+            main,
+            if windows.is_some() {
+                "native"
+            } else {
+                "browser"
+            },
+            _registration.is_some()
+        );
         say(match exit {
             Exit::Never => "Watching for changes. Press Ctrl-C to stop.",
             _ if cli.no_open => {
@@ -1414,6 +1517,7 @@ fn stop_signal() -> &'static tokio::sync::Notify {
 }
 
 pub(crate) fn request_stop() {
+    mdv_debug!("server", "stop requested");
     // Kept until a server waits for it, if none is yet.
     stop_signal().notify_one();
 }

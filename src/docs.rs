@@ -181,6 +181,7 @@ impl Docs {
     /// Re-render every tracked document affected by these changed paths: a
     /// file itself, or the folder it's in (for listings).
     fn changed(&self, paths: &[PathBuf]) {
+        crate::mdv_debug!("files", "changed: {paths:?}");
         // In a vault, any note can change what another page shows.
         if self.renderer().options().obsidian && paths.iter().any(|p| is_markdown(p)) {
             let all: Vec<PathBuf> = self.channels.lock().unwrap().keys().cloned().collect();
@@ -212,7 +213,18 @@ impl Docs {
                 continue;
             }
             // The file may briefly not exist mid-save; keep the last good render.
-            if let Ok(html) = self.render(&doc) {
+            let start = std::time::Instant::now();
+            let result = self.render(&doc);
+            match &result {
+                Ok(_) => crate::mdv_debug!(
+                    "files",
+                    "re-rendered {} ({:.1} ms)",
+                    doc.display(),
+                    start.elapsed().as_secs_f64() * 1000.0
+                ),
+                Err(e) => crate::mdv_debug!("files", "can't render {}: {e:#}", doc.display()),
+            }
+            if let Ok(html) = result {
                 if let Some(inputs) = inputs {
                     self.rendered_from
                         .lock()

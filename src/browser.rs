@@ -96,6 +96,7 @@ fn supports_app_mode(name: &str) -> bool {
 
 /// Open `url` (an `http://` or `file://` URL).
 pub fn open(url: &str, browser: Option<&str>, mode: Mode) -> Result<Opened> {
+    crate::mdv_debug!("browser", "opening {url} ({mode:?}, browser {browser:?})");
     let target = match browser {
         // Windows browsers usually aren't on PATH: find `--browser edge`
         // in its install folder.
@@ -268,6 +269,7 @@ fn describe(target: &Target) -> String {
 /// the terminal doesn't also kill a browser we started, and reaped on a
 /// background thread so it never blocks us.
 fn spawn((program, args): Cmd) -> Result<()> {
+    crate::mdv_debug!("browser", "running {program} {args:?}");
     let mut command = Command::new(&program);
     command
         .args(&args)

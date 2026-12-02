@@ -2096,3 +2096,44 @@ fn find_in_the_page() {
         true
     );
 }
+
+/// `--debug`: pages report what happens to them (opened, loaded, their
+/// event stream, script errors), and the viewer prints it with pages
+/// coming and going.
+#[test]
+fn debug_mode_reports_page_events() {
+    let Some(browser) = browser() else { return };
+    let dir = tempfile::tempdir().unwrap();
+    let md = dir.path().join("debug.md");
+    std::fs::write(&md, "# Debug\n").unwrap();
+    let log = dir.path().join("stderr.log");
+    let mut cmd = mdv();
+    cmd.arg("--debug")
+        .arg("--watch")
+        .arg(&md)
+        .stderr(std::fs::File::create(&log).unwrap());
+    let server = start(cmd);
+    let wait_for = |want: &str| {
+        let deadline = Instant::now() + Duration::from_secs(30);
+        loop {
+            let text = std::fs::read_to_string(&log).unwrap_or_default();
+            if text.contains(want) {
+                return;
+            }
+            assert!(Instant::now() < deadline, "no {want:?} in:\n{text}");
+            std::thread::sleep(Duration::from_millis(100));
+        }
+    };
+    let tab = open(&browser, &format!("http://{}/", server.addr));
+    wait_for("] pages    connected: ");
+    wait_for("] page     debug.md opened: http://");
+    wait_for("] page     debug.md loaded: ");
+    wait_for("] page     debug.md stream connected");
+    js(
+        &tab,
+        "setTimeout(function () { throw new Error('boom'); }); return 0;",
+    );
+    wait_for("] page     debug.md script error: Uncaught Error: boom");
+    tab.close(false).unwrap();
+    wait_for("] pages    gone: ");
+}

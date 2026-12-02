@@ -41,6 +41,8 @@ const NEW_FILE_PATH: &str = "/__mdv/new";
 pub const WINDOW_PATH: &str = "/__mdv/window";
 /// `markdown-viewer --tray`'s Stop: the viewer shuts down as on Ctrl-C.
 pub const STOP_PATH: &str = "/__mdv/stop";
+/// `--debug`: pages report what happens to them here.
+const LOG_PATH: &str = "/__mdv/log";
 const POSITION_PATH: &str = "/__mdv/position";
 const GOTO_PATH: &str = "/__mdv/goto";
 const TASK_PATH: &str = "/__mdv/task";
@@ -216,6 +218,7 @@ impl ServerHandle {
 
     /// Tell connected pages the server is stopping.
     pub fn announce_shutdown(&self) {
+        crate::mdv_debug!("server", "stopping: telling pages");
         // New launches start their own viewer from now on.
         self.lifecycle.state.lock().unwrap().0 = true;
         let _ = self.closing.send(true);
@@ -257,6 +260,18 @@ impl ServerHandle {
                 // Waiting for the first page however long it takes.
                 (None, _) => None,
             };
+            crate::mdv_debug!(
+                "server",
+                "no pages open; {}",
+                match deadline {
+                    Some(d) => format!(
+                        "stopping in {:.1} s unless one connects",
+                        d.saturating_duration_since(tokio::time::Instant::now())
+                            .as_secs_f64()
+                    ),
+                    None => "waiting for the first".to_string(),
+                }
+            );
             let sleep = async {
                 match deadline {
                     Some(d) => tokio::time::sleep_until(d).await,
@@ -272,6 +287,7 @@ impl ServerHandle {
                 _ = self.lifecycle.claimed.notified() => {}
                 _ = sleep => {
                     if *self.clients.borrow() == 0 && self.lifecycle.try_stop() {
+                        crate::mdv_debug!("server", "no pages left: stopping");
                         return;
                     }
                 }
@@ -281,19 +297,21 @@ impl ServerHandle {
 }
 
 /// Counts a connected page for as long as its event stream is alive.
-struct ClientGuard(Arc<watch::Sender<usize>>);
+struct ClientGuard(Arc<watch::Sender<usize>>, String);
 
 impl ClientGuard {
-    fn new(clients: Arc<watch::Sender<usize>>, seen: &AtomicBool) -> Self {
+    fn new(clients: Arc<watch::Sender<usize>>, seen: &AtomicBool, doc: String) -> Self {
         seen.store(true, Ordering::SeqCst);
         clients.send_modify(|n| *n += 1);
-        Self(clients)
+        crate::mdv_debug!("pages", "connected: {doc} ({} open)", *clients.borrow());
+        Self(clients, doc)
     }
 }
 
 impl Drop for ClientGuard {
     fn drop(&mut self) {
         self.0.send_modify(|n| *n = n.saturating_sub(1));
+        crate::mdv_debug!("pages", "gone: {} ({} open)", self.1, *self.0.borrow());
     }
 }
 
@@ -360,6 +378,7 @@ impl Server {
             .route(NEW_FILE_PATH, post(new_file))
             .route(WINDOW_PATH, post(open_window))
             .route(STOP_PATH, post(stop))
+            .route(LOG_PATH, post(page_log))
             .route(POSITION_PATH, post(save_position))
             .route(crate::instances::WHOAMI_PATH, get(whoami))
             .route(crate::instances::CLAIM_PATH, post(claim))
@@ -392,6 +411,7 @@ impl Server {
             .route(KATEX_CSS_PATH, get(katex_css))
             .fallback(get(path_handler))
             .layer(middleware::from_fn_with_state(state.clone(), check_host))
+            .layer(middleware::from_fn(log_request))
             .with_state(state);
         Ok(Self {
             listener,
@@ -414,6 +434,47 @@ impl Server {
             .await
             .context("server error")
     }
+}
+
+/// `--debug`: every request, with its answer and how long it took (the
+/// event stream's when it starts streaming). Page reports have their own
+/// lines.
+async fn log_request(req: Request, next: Next) -> Response {
+    if !crate::debug::on() || req.uri().path() == LOG_PATH {
+        return next.run(req).await;
+    }
+    let method = req.method().clone();
+    let uri = req.uri().clone();
+    let start = std::time::Instant::now();
+    let res = next.run(req).await;
+    crate::mdv_debug!(
+        "http",
+        "{method} {uri} -> {} ({:.1} ms)",
+        res.status().as_u16(),
+        start.elapsed().as_secs_f64() * 1000.0
+    );
+    res
+}
+
+#[derive(Deserialize)]
+struct PageLog {
+    #[serde(default)]
+    doc: String,
+    event: String,
+    #[serde(default)]
+    detail: String,
+}
+
+/// `--debug`: an event from a page (loaded, hidden, closed, a script
+/// error). Pages only send these when debug output is on.
+async fn page_log(headers: HeaderMap, Json(log): Json<PageLog>) -> StatusCode {
+    if headers.get("x-mdv").is_none() {
+        return StatusCode::FORBIDDEN;
+    }
+    if crate::debug::on() {
+        crate::debug::page_event(&log.doc, &log.event, &log.detail);
+    }
+    StatusCode::NO_CONTENT
 }
 
 /// Reject requests whose Host header isn't our loopback address. This blocks
@@ -593,7 +654,11 @@ async fn events(
         .filter(|closing| *closing)
         .map(|_| Ok(Event::default().event("close").data("bye")));
     // The guard lives as long as the stream, i.e. until the page goes away.
-    let guard = ClientGuard::new(state.clients.clone(), &state.seen_page);
+    let guard = ClientGuard::new(
+        state.clients.clone(),
+        &state.seen_page,
+        doc.display().to_string(),
+    );
     // `--goto` requests, for every page (a folder-mode page showing another
     // document navigates to it).
     let gotos = tokio_stream::wrappers::BroadcastStream::new(state.goto.subscribe())

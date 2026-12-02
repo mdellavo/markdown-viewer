@@ -60,6 +60,51 @@ fn file_url_for(path: &str, windows: bool) -> String {
     format!("file://{}", utf8_percent_encode(&path, PATH_ENCODE))
 }
 
+/// `--quiet`: send standard error (and standard output, if `stdout`) to
+/// the null device, for this process and the programs it starts, so
+/// nothing at all is printed, including libraries' own warnings.
+pub fn silence(stdout: bool) {
+    let Ok(null) = std::fs::OpenOptions::new()
+        .write(true)
+        .open(if cfg!(windows) { "NUL" } else { "/dev/null" })
+    else {
+        return;
+    };
+    #[cfg(unix)]
+    {
+        use std::os::fd::AsRawFd as _;
+        unsafe extern "C" {
+            fn dup2(old: i32, new: i32) -> i32;
+        }
+        let fd = null.as_raw_fd();
+        // SAFETY: both are open descriptors; called before other threads.
+        unsafe {
+            if stdout {
+                dup2(fd, 1);
+            }
+            dup2(fd, 2);
+        }
+    }
+    #[cfg(windows)]
+    {
+        use std::os::windows::io::IntoRawHandle as _;
+        use windows_sys::Win32::System::Console::{
+            STD_ERROR_HANDLE, STD_OUTPUT_HANDLE, SetStdHandle,
+        };
+        // Kept open for the rest of the run.
+        let handle = null.into_raw_handle();
+        // SAFETY: a valid handle, owned from here on.
+        unsafe {
+            if stdout {
+                SetStdHandle(STD_OUTPUT_HANDLE, handle);
+            }
+            SetStdHandle(STD_ERROR_HANDLE, handle);
+        }
+    }
+    #[cfg(not(any(unix, windows)))]
+    let _ = (null, stdout);
+}
+
 /// Start `cmd` so that it outlives us and isn't stopped by Ctrl-C in our
 /// terminal: its own process group on Unix; on Windows, its own process
 /// group and no console window.

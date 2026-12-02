@@ -964,9 +964,15 @@ impl Renderer {
             let doc = page.doc.as_deref().map(escape_attr).unwrap_or_default();
             let _ = write!(
                 out,
-                "<script nonce=\"{nonce}\" data-close-on-exit=\"{}\" data-doc=\"{doc}\" data-version=\"{}\">\n{LIVE_JS}</script>\n",
+                "<script nonce=\"{nonce}\" data-close-on-exit=\"{}\" data-doc=\"{doc}\" data-version=\"{}\"{}>\n{LIVE_JS}</script>\n",
                 page.close_on_exit,
-                escape_attr(page.live_version.as_deref().unwrap_or(""))
+                escape_attr(page.live_version.as_deref().unwrap_or("")),
+                // `--debug`: the page reports what happens to it.
+                if crate::debug::on() {
+                    " data-debug=\"true\""
+                } else {
+                    ""
+                }
             );
         }
         out.push_str("</body>\n</html>\n");

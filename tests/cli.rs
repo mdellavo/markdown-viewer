@@ -2944,6 +2944,96 @@ fn viewers_can_be_asked_to_stop() {
     assert!(status.success());
 }
 
+/// `-q` prints nothing, not even errors (the status says), but `-o -`
+/// still writes the page.
+#[test]
+fn quiet_mode_prints_nothing() {
+    let out = mdv().arg("-q").arg("missing.md").output().unwrap();
+    assert_eq!(out.status.code(), Some(2));
+    assert!(out.stdout.is_empty() && out.stderr.is_empty(), "{out:?}");
+    let out = mdv()
+        .args(["--quiet", "--lint", "examples/example.md"])
+        .output()
+        .unwrap();
+    assert!(out.stdout.is_empty() && out.stderr.is_empty(), "{out:?}");
+    let out = mdv()
+        .args(["-q", "-o", "-", "examples/other.md"])
+        .output()
+        .unwrap();
+    assert!(out.status.success());
+    assert!(String::from_utf8_lossy(&out.stdout).starts_with("<!DOCTYPE html>"));
+    assert!(out.stderr.is_empty());
+}
+
+/// `--debug` prints the configuration, then requests, pages coming and
+/// going and what pages report; pages only report with it on.
+#[test]
+fn debug_mode_logs_configuration_and_events() {
+    let dir = tempfile::tempdir().unwrap();
+    let md = dir.path().join("doc.md");
+    std::fs::write(&md, "# Doc\n").unwrap();
+    let start = |debug: bool| {
+        let mut cmd = mdv();
+        if debug {
+            cmd.arg("--debug");
+        }
+        let mut child = cmd
+            .arg("--watch")
+            .arg("--no-open")
+            .arg(&md)
+            .stdout(Stdio::piped())
+            .stderr(Stdio::piped())
+            .spawn()
+            .unwrap();
+        let mut stdout = BufReader::new(child.stdout.take().unwrap());
+        let mut first = String::new();
+        stdout.read_line(&mut first).unwrap();
+        let addr = first
+            .split(" at http://")
+            .nth(1)
+            .unwrap()
+            .trim()
+            .trim_end_matches('/')
+            .to_string();
+        (Running(child), addr)
+    };
+
+    let (quiet, addr) = start(false);
+    assert!(!http_get(&addr, "/", &addr).contains("data-debug"));
+    drop(quiet);
+
+    let (mut child, addr) = start(true);
+    let page = http_get(&addr, "/", &addr);
+    assert!(page.contains("data-debug=\"true\""));
+    let report = r#"{"doc":"doc.md","event":"script error","detail":"boom"}"#;
+    assert!(post(&addr, "/__mdv/log", report).starts_with("HTTP/1.1 204"));
+    assert!(post(&addr, "/__mdv/stop", "{}").starts_with("HTTP/1.1 204"));
+    let deadline = Instant::now() + Duration::from_secs(10);
+    while child.0.try_wait().unwrap().is_none() {
+        assert!(Instant::now() < deadline, "still running");
+        std::thread::sleep(Duration::from_millis(100));
+    }
+    let mut err = String::new();
+    child
+        .0
+        .stderr
+        .take()
+        .unwrap()
+        .read_to_string(&mut err)
+        .unwrap();
+    for want in [
+        "] config   Settings in effect:",
+        "] config   Settings file:",
+        "] config   Command line:",
+        "] server   serving ",
+        "] http     GET / -> 200",
+        "] page     doc.md script error: boom",
+        "] server   stop requested",
+    ] {
+        assert!(err.contains(want), "no {want:?} in:\n{err}");
+    }
+}
+
 /// `--pdf` without Chrome: the system's web engine prints it.
 #[cfg(mdv_native)]
 #[test]

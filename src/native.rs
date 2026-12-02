@@ -228,18 +228,21 @@ impl NativeApp {
                     }
                 }
                 Event::UserEvent(UserEvent::Menu(id)) => {
+                    crate::mdv_debug!("window", "menu: {}", id.0);
                     if app.menu(&id) {
                         *control_flow = ControlFlow::Exit;
                     }
                 }
                 Event::UserEvent(UserEvent::Ipc(id, msg)) => app.message(id, &msg),
                 Event::UserEvent(UserEvent::Dropped(id, paths)) => {
+                    crate::mdv_debug!("window", "{id:?}: files dropped: {paths:?}");
                     for path in paths {
                         app.open_path(Some(id), path);
                     }
                 }
                 Event::UserEvent(UserEvent::Toast(id, text)) => app.toast(id, &text),
                 Event::UserEvent(UserEvent::Exit(code)) => {
+                    crate::mdv_debug!("window", "server stopped: closing the app ({code})");
                     app.save_places();
                     app.save_session();
                     *control_flow = ControlFlow::ExitWithCode(code);
@@ -254,6 +257,13 @@ impl NativeApp {
                     event: WindowEvent::Focused(true),
                     ..
                 } => {
+                    crate::mdv_debug!(
+                        "window",
+                        "{window_id:?}: focused ({})",
+                        app.file_of(window_id)
+                            .map(|f| f.display().to_string())
+                            .unwrap_or_default()
+                    );
                     app.focused = Some(window_id);
                     app.refresh_recent();
                     let on_top = app.window(window_id).is_some_and(|w| w.on_top);
@@ -267,11 +277,13 @@ impl NativeApp {
                     has_visible_windows: false,
                     ..
                 } => {
+                    crate::mdv_debug!("window", "Dock icon clicked with no window: reopening");
                     if let Some((page, file)) = app.first.clone() {
                         app.open(target, &page, file);
                     }
                 }
                 Event::LoopDestroyed => {
+                    crate::mdv_debug!("window", "app quitting");
                     // Quit: stop the server in order (pages told, viewer
                     // unregistered), briefly.
                     app.save_places();
@@ -378,6 +390,7 @@ impl App {
         // Closing the page lets the server see it go (and stop a few
         // seconds after the last one, as in browser mode).
         if let Some(file) = self.file_of(id) {
+            crate::mdv_debug!("window", "{id:?}: closed ({})", file.display());
             self.save_places();
             self.open.remove(&file);
         }
@@ -462,6 +475,11 @@ impl App {
     }
 
     fn message(&mut self, id: WindowId, msg: &str) {
+        crate::mdv_debug!(
+            "window",
+            "{id:?}: page says {:?}",
+            msg.chars().take(200).collect::<String>()
+        );
         if msg == "close" {
             self.close(id);
         } else if let Some(name) = msg.strip_prefix("theme:") {
@@ -604,6 +622,23 @@ impl App {
 
     fn open(&mut self, target: &EventLoopWindowTarget<UserEvent>, page: &str, file: PathBuf) {
         if let Some(w) = self.open.get(&file) {
+            crate::mdv_debug!(
+                "window",
+                "{:?}: already open ({})",
+                w.window.id(),
+                file.display()
+            );
+            // `--goto` (a line): scroll there, as a browser page does,
+            // without taking focus from the editor that asked.
+            if let Some(line) = page
+                .rsplit_once("#mdv-line-")
+                .and_then(|(_, n)| n.parse::<u32>().ok())
+            {
+                let _ = w.webview.evaluate_script(&format!(
+                    "document.dispatchEvent(new CustomEvent('mdv:goto', {{ detail: {{ line: {line} }} }}));"
+                ));
+                return;
+            }
             if !self.testing || self.shot {
                 w.window.set_focus();
             }
@@ -775,9 +810,14 @@ impl App {
                 None => builder.build_gtk(window.gtk_window()),
             }
         };
-        let Ok(webview) = webview else {
-            return;
+        let webview = match webview {
+            Ok(webview) => webview,
+            Err(e) => {
+                crate::mdv_debug!("window", "{id:?}: no web view for {url}: {e}");
+                return;
+            }
         };
+        crate::mdv_debug!("window", "{id:?}: opened {url} ({})", file.display());
         if !self.testing || self.shot {
             window.set_focus();
         }

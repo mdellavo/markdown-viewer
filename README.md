@@ -384,6 +384,11 @@ cargo install markdown-viewer-rs     # build from source (see Building)
 - In watch mode, relative images load, and links to other `.md` files open as
   rendered pages.
 - Ctrl-C stops watch mode and closes the window it opened.
+- `-q` prints nothing at all, for scripts and editor tasks.
+- `--debug` prints the configuration in effect and then everything that
+  happens: server requests, pages opening and closing (and their script
+  errors), native windows and menus, file changes (see
+  [Debug output](#debug-output)).
 
 **Exporting**
 
@@ -476,6 +481,8 @@ markdown-viewer --version                # version, commit and build details
 | `--lint` | Report writing problems in a file or folder (see [Linting](#linting)) |
 | `--diff <REV>` | Show the file with what changed since a git revision marked: added text in green, removed text struck through in red |
 | `--recent` | Show the files and folders you opened recently |
+| `--debug` | Print the configuration, then requests, page and window events and file changes, to stderr (stays in the foreground) |
+| `-q`, `--quiet` | Print nothing (the exit status still says whether it worked); `-o -` still writes the page |
 | `--keep-running` | With `--watch`: keep serving after the window is closed (until Ctrl-C) |
 | `--exit-when-closed` | With `--watch`: exit once the page has been closed for 5 seconds, even with `--no-open` (the default otherwise) |
 | `--install-finder` | macOS: add the Finder integration for your user |
@@ -710,6 +717,44 @@ Pages are the same pages, served the same way, so everything else works as
 in a browser. The Finder app and the Linux `.desktop` entry follow the
 **Open as** setting, so with `open = "native"` they open native windows too.
 
+### Debug output
+
+`--debug` prints, on stderr, where the settings come from and what's in
+effect, then one line for each thing that happens, starting with the time
+since it started and an area:
+
+```text
+[mdv +0.002] config   Settings in effect:
+    Settings { style: Github, open: Native, … }
+[mdv +0.078] server   serving /notes at http://127.0.0.1:61646/; …
+[mdv +2.375] window   WindowId(…): opened http://127.0.0.1:61646/ (/notes/todo.md)
+[mdv +2.874] http     GET / -> 200 (38.3 ms)
+[mdv +3.633] page     todo.md opened: http://127.0.0.1:61646/ (native window)
+[mdv +3.688] pages    connected: /notes/todo.md (1 open)
+[mdv +9.120] files    changed: ["/notes/todo.md"]
+[mdv +9.131] files    re-rendered /notes/todo.md (10.6 ms)
+[mdv +9.170] page     todo.md patched: version 9c1e…
+[mdv +12.40] window   WindowId(…): closed (/notes/todo.md)
+[mdv +12.41] pages    gone: /notes/todo.md (0 open)
+[mdv +17.42] server   no pages left: stopping
+```
+
+| Area | What |
+|---|---|
+| `config` | Version, settings and state file paths, `MARKDOWN_VIEWER_*` variables, the command line, the settings file, remembered preferences, and the settings in effect |
+| `server` | Where it serves, when it waits for pages and why it stops |
+| `http` | Every request, its status and how long it took |
+| `pages` | Pages connecting to and leaving the live-update stream |
+| `page` | What a page reports: opened, loaded, shown, hidden, focused, closed, live updates, its connection, script errors |
+| `window` | Native windows opened, focused and closed, menu commands, dropped files, messages from pages |
+| `browser` | Which browser is started, and how |
+| `files` | Changed files and re-rendering them |
+
+Opening a page with `--debug` stays in the foreground, as with `--watch`, so
+the output stays in your terminal. Setting `MARKDOWN_VIEWER_DEBUG=1` does the
+same without that: a background viewer (and the Finder app's) then writes it
+to `viewer.log` next to the state file.
+
 ### Finder integration (macOS)
 
 ```sh
@@ -824,7 +869,11 @@ Skip rules with `lint_ignore` in the [settings file](#settings-file).
 ### Editors
 
 `markdown-viewer --goto file.md:42` scrolls a running viewer to line 42, or
-opens one there. Zed tasks and a VS Code extension that use it are in
+opens one there. With native windows, each file has its own window: a
+viewer already showing the file's folder (say from `markdown-viewer .`)
+opens a window on it, and a file that already has one is scrolled there,
+without taking focus from your editor. In a browser, a folder's page moves
+to the file instead. Zed tasks and a VS Code extension that use it are in
 [`editors/`](editors/): a key to show the cursor's line in Zed, and
 following the cursor in VS Code.
 
@@ -1217,6 +1266,10 @@ the Markdown itself with the same highlighter.
   folder's files), to a window you don't see.
 - **Stopping viewers:** `--tray` stops a viewer by asking it to, with the
   same custom header other websites can't send.
+- **Debug output:** pages only report events with `--debug` on, to the
+  viewer that served them, with the custom header; it's printed locally and
+  never sent anywhere. It includes file paths and your settings, so check it
+  before sharing it.
 
 ## Todo
 

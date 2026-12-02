@@ -250,6 +250,22 @@ small viewer UI: toolbar, contents/files sidebar, keyboard shortcuts.
   test place and starts nothing. The tray holds `tray.lock` (next to the
   state file) so only one runs, and on Windows drops the console it was
   started with unless a terminal shares it.
+- `src/debug.rs`: `--debug` / `MARKDOWN_VIEWER_DEBUG` (`init` sets the
+  variable so programs we start log too). `mdv_debug!(AREA, …)` formats
+  only when it's on; lines go to stderr as `[mdv +SECS] AREA message`.
+  main.rs prints the configuration (`debug_configuration`, then `Settings`
+  with `{:#?}`: keep its fields `Debug`, and big ones short, like
+  `CssText`). server.rs logs every request (`log_request`) and pages
+  joining and leaving (`ClientGuard`); pages rendered while it's on carry
+  `data-debug` on live.js, which posts events to `POST /__mdv/log` (with
+  `X-MDV`). Log new events where they happen, with an existing area.
+- `-q` (`platform::silence`, first thing in `main`): stdout (unless
+  `-o -`) and stderr go to the null device (`dup2`, `SetStdHandle`), so
+  libraries and child programs are silent too. Not in background viewers,
+  whose stdout is the launcher's pipe.
+- `--goto` tries `send_window` first (native viewers: the file's own
+  window, `NativeApp` scrolls an open one with an `mdv:goto` event and
+  leaves focus alone), then `send_goto` (browser pages).
 - `src/explorer.rs` (Windows): `--install-explorer`, a ProgID and an
   Applications entry under `HKCU\Software\Classes` and `OpenWithProgids`
   for each extension. `MARKDOWN_VIEWER_REGISTRY_ROOT` moves it (tests).
