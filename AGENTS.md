@@ -37,9 +37,8 @@ small viewer UI: toolbar, contents/files sidebar, keyboard shortcuts.
   together, for people. Update it when that changes.
 - `docs/ideas.md`: the feature wishlist. Remove an idea once it's built.
 - `RELEASE_NOTES.md`: hand-written notes per release (Keep a Changelog);
-  the release workflow uses the tag's section. `CHANGELOG.md` is generated
-  from git by `scripts/changelog.sh` and committed by the Changelog
-  workflow on each push to `main`: never edit it by hand.
+  the release workflow uses the tag's section. `CHANGELOG.md`: notable
+  changes by date, written by hand.
 - `src/github.rs`: post-processing to match GitHub's HTML: alert icons and
   heading link icons.
 - `src/docs.rs`: `Docs`, every document being viewed (Markdown files and
@@ -525,8 +524,9 @@ a desktop session; outside one they may time out.
   list and, where relevant, Usage, the options table, Building or Security.
   Remove anything that's no longer true.
 - Add user-visible changes to `RELEASE_NOTES.md` under `[Unreleased]`.
-  Don't edit `CHANGELOG.md`; it's regenerated from commit subjects, so
-  write commit subjects that read well in it.
+- For a notable change, add a bullet to `CHANGELOG.md` under today's date
+  (`## YYYY-MM-DD`, UTC, newest first; add the heading if it's missing): a
+  plain past-tense sentence ("Added…", "Fixed…"), with no trailing period.
 - Never commit secrets: release credentials (deploy keys, the crates.io
   and AUR keys) live only in GitHub Actions secrets.
 - Show every new rendering feature or file type in `examples/`, and

@@ -1034,8 +1034,7 @@ More for contributors:
 - [docs/ideas.md](docs/ideas.md): feature ideas, not promises.
 - [RELEASE_NOTES.md](RELEASE_NOTES.md): notable changes per release, written
   by hand; each GitHub release uses its section.
-- [CHANGELOG.md](CHANGELOG.md): every commit by date, regenerated from git
-  by `scripts/changelog.sh` on each push to `main`. Don't edit it by hand.
+- [CHANGELOG.md](CHANGELOG.md): notable changes by date, written by hand.
 
 ## Security
 
