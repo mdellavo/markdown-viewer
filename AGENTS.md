@@ -33,6 +33,13 @@ small viewer UI: toolbar, contents/files sidebar, keyboard shortcuts.
   browser test checks `examples/custom.css`).
 - `docs/custom-css.md`: the guide to `--css`. Update its class and variable
   tables when page markup or styles change.
+- `docs/architecture.md`: how the program and the rendering pipeline fit
+  together, for people. Update it when that changes.
+- `docs/ideas.md`: the feature wishlist. Remove an idea once it's built.
+- `RELEASE_NOTES.md`: hand-written notes per release (Keep a Changelog);
+  the release workflow uses the tag's section. `CHANGELOG.md` is generated
+  from git by `scripts/changelog.sh` and committed by the Changelog
+  workflow on each push to `main`: never edit it by hand.
 - `src/github.rs`: post-processing to match GitHub's HTML: alert icons and
   heading link icons.
 - `src/docs.rs`: `Docs`, every document being viewed (Markdown files and
@@ -477,12 +484,18 @@ small viewer UI: toolbar, contents/files sidebar, keyboard shortcuts.
 
 ```sh
 cargo build
-cargo test                       # unit + end-to-end tests
-cargo clippy --all-targets -- -D warnings
-cargo fmt
+cargo fmt --check                # CI runs it; `cargo fmt` to fix
+cargo clippy --all-targets --locked -- -D warnings
+cargo test --locked              # unit, end-to-end and browser tests
+node editors/vscode/test/extension.test.js   # VS Code extension
 cargo insta review               # after an intended rendering change
 cargo run -- --watch tests/fixtures/gfm.md
 ```
+
+These are what CI runs (`.github/workflows/ci.yml`), on macOS, Linux and
+Windows. Linux native windows are checked separately with
+`--features native` under `xvfb-run`. Tests that open native windows need
+a desktop session; outside one they may time out.
 
 ## Rules
 
@@ -511,7 +524,11 @@ cargo run -- --watch tests/fixtures/gfm.md
   feature, option or behaviour change must be reflected in its **Features**
   list and, where relevant, Usage, the options table, Building or Security.
   Remove anything that's no longer true.
-- Add user-visible changes to `CHANGELOG.md` under `[Unreleased]`.
+- Add user-visible changes to `RELEASE_NOTES.md` under `[Unreleased]`.
+  Don't edit `CHANGELOG.md`; it's regenerated from commit subjects, so
+  write commit subjects that read well in it.
+- Never commit secrets: release credentials (deploy keys, the crates.io
+  and AUR keys) live only in GitHub Actions secrets.
 - Show every new rendering feature or file type in `examples/`, and
   extend that example's render test: add it to `example.md`, or to the
   example it belongs with (`slides.md` for presentation, `vault/` for
@@ -572,7 +589,7 @@ Check the tarball against the `integrity` hash from
 
 ## Releasing
 
-1. Move `[Unreleased]` entries in `CHANGELOG.md` to a new version section.
+1. Move `[Unreleased]` entries in `RELEASE_NOTES.md` to a new version section.
 2. Bump `version` in `Cargo.toml`, run `cargo build` to update `Cargo.lock`.
 3. Refresh the README images: `cargo build && docs/screenshots.sh &&
    docs/demo.sh`, and look at them before committing.
