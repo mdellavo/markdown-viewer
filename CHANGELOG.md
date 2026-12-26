@@ -4,11 +4,12 @@ Notable changes by date. Add an entry under the date when you make a notable cha
 
 ## 2026-12-26
 
-- Updated serde_json to 1.0.157 to fix RUSTSEC-2026-0649, -0650 and -0659
-- Moved the README's architecture section to `docs/architecture.md` and its feature ideas to `docs/ideas.md`
+- Updated serde_json to 1.0.157 to fix RUSTSEC-2026-0649, -0650 and -0659, and moved serde, sha2 and pin-project-lite off yanked versions
+- Moved the README's architecture section to `docs/architecture.md` and its feature ideas to `docs/ideas.md`, and updated AGENTS.md to list the commands CI runs
 - Renamed the hand-written per-release notes to `RELEASE_NOTES.md`; the release workflow now takes GitHub release notes from it
-- Updated AGENTS.md to list the commands CI runs
-- Moved the Pages workflow to the Node 24 versions of the Pages actions
+- Fixed the Windows release build check in CI, which failed because the runner has no `unzip`
+- Fixed flaky browser tests: they now save files as editors do, so the viewer can't pick up a half-written file
+- Added Dependabot for GitHub Actions, Cargo and the VS Code extension, and moved the Pages workflow to Node 24 versions of the Pages actions
 
 ## 2026-12-02
 
