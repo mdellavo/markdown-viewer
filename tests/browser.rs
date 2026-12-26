@@ -263,11 +263,10 @@ fn live_edit_jumps_to_the_change() {
     let tab = open(&browser, &format!("http://{}/", server.addr));
     assert_eq!(js(&tab, "return window.scrollY;"), 0);
 
-    std::fs::write(
+    save(
         &md,
         text.replace("Paragraph 50 with", "Paragraph 50 EDITED with"),
-    )
-    .unwrap();
+    );
     until(
         &tab,
         "[...document.querySelectorAll('.markdown-body p')].some(p => p.textContent.includes('EDITED'))",
@@ -423,7 +422,7 @@ fn folded_callouts_open_for_search_hits_and_stay_open() {
     );
 
     // An edit elsewhere keeps the reader's folding.
-    std::fs::write(&md, text.replace("End.", "End, edited.")).unwrap();
+    save(&md, text.replace("End.", "End, edited."));
     until(
         &tab,
         "document.body.textContent.includes('End, edited.')",
@@ -524,11 +523,10 @@ fn large_files_update_only_what_changed() {
          window.__above = b[10]; window.__below = b[2900]; window.__t = performance.now(); return 0;",
     );
     // Insert a line above paragraph 1500: blocks below shift by two lines.
-    std::fs::write(
+    save(
         &md,
         text.replace("Paragraph 1500 with", "Inserted.\n\nParagraph 1500 with"),
-    )
-    .unwrap();
+    );
     until(
         &tab,
         "document.body.textContent.includes('Inserted.')",
@@ -810,7 +808,7 @@ fn tables_sort_and_stay_sorted_across_edits() {
 
     // An edit above the table: it stays sorted, and each row keeps its own
     // source line (for click-to-source).
-    std::fs::write(&md, format!("# T\n\nNew paragraph.\n\n{table}")).unwrap();
+    save(&md, format!("# T\n\nNew paragraph.\n\n{table}"));
     until(
         &tab,
         "document.querySelector('.markdown-body p')",
@@ -882,7 +880,7 @@ fn toc_folds_and_stays_folded_across_edits() {
     assert_eq!(js(&tab, open_state), "101");
 
     // An edit (adding a section) keeps Alpha folded.
-    std::fs::write(&md, body.replace("Text.", "## Gamma\n\nText.")).unwrap();
+    save(&md, body.replace("Text.", "## Gamma\n\nText."));
     until(
         &tab,
         "document.querySelector('.mdv-toc a[href=\"#gamma\"]')",
@@ -1238,11 +1236,10 @@ fn source_view_keeps_your_place() {
          window.scrollTo(0, l.getBoundingClientRect().top + window.scrollY - 10); return null;",
     );
     // An edit while the source is shown updates it.
-    std::fs::write(
+    save(
         &md,
         text.replace("Paragraph 35 with", "Paragraph 35 EDITED with"),
-    )
-    .unwrap();
+    );
     until(
         &tab,
         "document.querySelector('.mdv-source-view').textContent.includes('EDITED')",
@@ -1519,7 +1516,7 @@ fn library_diagrams_draw_and_zoom_with_their_styles() {
         true
     );
     // A live update draws a new block too.
-    std::fs::write(&md, format!("{text}\n{vega}")).unwrap();
+    save(&md, format!("{text}\n{vega}"));
     until(
         &tab,
         "document.querySelectorAll('figure.mdv-vega svg').length === 2",
@@ -1753,7 +1750,7 @@ fn typeset_math_is_remembered() {
         "typeset before the first paint, without loading KaTeX"
     );
     // A new formula is typeset (KaTeX loads), the old one still shown.
-    std::fs::write(&md, "# M\n\nInline $a^2$ and $b_1$\n\n$$\\frac{1}{x}$$\n").unwrap();
+    save(&md, "# M\n\nInline $a^2$ and $b_1$\n\n$$\\frac{1}{x}$$\n");
     until(
         &tab,
         "document.querySelectorAll('.katex').length === 3",

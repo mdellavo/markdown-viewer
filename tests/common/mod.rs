@@ -137,3 +137,29 @@ pub fn file_url(path: &std::path::Path) -> String {
     };
     format!("file://{}", path.replace(' ', "%20"))
 }
+
+/// Save `text` to `path` as editors do: write a new file, then rename it
+/// over the old one. `std::fs::write` truncates first, so a viewer watching
+/// the file can see it empty or half written and send that as an update;
+/// a test then sees blocks replaced or folds reset by that extra update.
+/// The new file is made outside the file's folder, so that folder's
+/// listing doesn't change.
+pub fn save(path: &std::path::Path, text: impl AsRef<[u8]>) {
+    let folder = path.parent().unwrap();
+    let scratch = folder.parent().unwrap_or(folder);
+    let mut tmp = tempfile::NamedTempFile::new_in(scratch).unwrap();
+    tmp.write_all(text.as_ref()).unwrap();
+    // Windows refuses to replace a file another process has open without
+    // sharing; the viewer only holds it for a moment while reading.
+    let deadline = Instant::now() + Duration::from_secs(10);
+    loop {
+        match tmp.persist(path) {
+            Ok(_) => return,
+            Err(e) if Instant::now() < deadline => {
+                tmp = e.file;
+                std::thread::sleep(Duration::from_millis(50));
+            }
+            Err(e) => panic!("saving {}: {}", path.display(), e.error),
+        }
+    }
+}
