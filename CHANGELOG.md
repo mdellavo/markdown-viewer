@@ -4,8 +4,9 @@ Changes by date, generated from the git history by `scripts/changelog.sh`.
 
 ## 2026-12-26
 
-- Shorter README: architecture and ideas move to docs/; AGENTS.md commands as CI runs them (f7bba81)
-- Pages workflow: Node 24 versions of the Pages actions (39312c7)
+- Shorter README: architecture and ideas move to docs/; AGENTS.md commands as CI runs them (c9167cd)
+- Date-based CHANGELOG.md generated from git; hand-written notes become RELEASE_NOTES.md (a11544e)
+- Pages workflow: Node 24 versions of the Pages actions (cd2deee)
 - Update serde_json to 1.0.157 (RUSTSEC-2026-0649, -0650, -0659) (4b530cb)
 
 ## 2026-12-02
