@@ -75,13 +75,13 @@ jobs:
         with:
           path: dist
           merge-multiple: true
-      - name: Extract changelog section
+      - name: Extract the release notes section
         run: |
           version=${GITHUB_REF_NAME#v}
           awk -v v="$version" '
             /^## \[/ { if (found) exit; if (index($0, "[" v "]")) { found=1; next } }
             found { print }
-          ' CHANGELOG.md > notes.md
+          ' RELEASE_NOTES.md > notes.md
           test -s notes.md || echo "Release $GITHUB_REF_NAME" > notes.md
       - name: Create GitHub release
         env:
