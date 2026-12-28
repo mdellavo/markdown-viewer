@@ -137,7 +137,7 @@ objc2 = "0.6"
 objc2-app-kit = { version = "0.3", default-features = false, features = ["std", "NSApplication", "NSImage", "NSResponder"] }
 objc2-foundation = { version = "0.3", default-features = false, features = ["std", "NSData", "NSGeometry", "NSString"] }
 png = "0.18"
-rfd = { version = "0.17", default-features = false }
+rfd = { version = "0.18", default-features = false }
 tao = "0.38"
 tray-icon = { version = "0.27", default-features = false }
 wry = "0.58"
