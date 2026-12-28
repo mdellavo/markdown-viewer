@@ -98,7 +98,8 @@ jobs:
         if: matrix.target == 'x86_64-pc-windows-msvc'
         run: |
           cd dist
-          unzip -q markdown-viewer-x86_64-pc-windows-msvc.zip
+          # Windows runners have no unzip; PowerShell's Expand-Archive is always there.
+          pwsh -NoProfile -Command 'Expand-Archive -Path markdown-viewer-x86_64-pc-windows-msvc.zip -DestinationPath .'
           cd markdown-viewer-x86_64-pc-windows-msvc
           ./markdown-viewer.exe --version
           printf '# Hello\n' | ./markdown-viewer.exe - -o - | grep -q '<h1'
