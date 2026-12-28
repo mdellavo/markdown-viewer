@@ -40,7 +40,7 @@
       "license": "BSD-2-Clause",
       "name": "comrak",
       "url": "https://github.com/kivikakk/comrak",
-      "version": "1.2.0"
+      "version": "1.5.0"
     },
     {
       "license": "CC0-1.0 OR MIT-0 OR Apache-2.0",
@@ -64,7 +64,7 @@
       "license": "Apache-2.0 OR MIT",
       "name": "muda",
       "url": "https://github.com/tauri-apps/muda",
-      "version": "0.22.0"
+      "version": "0.22.3"
     },
     {
       "license": "MIT OR Apache-2.0",
@@ -106,7 +106,7 @@
       "license": "MIT OR Apache-2.0",
       "name": "pikchr",
       "url": "https://github.com/kinnison/pikchr",
-      "version": "0.1.4"
+      "version": "0.1.5"
     },
     {
       "license": "MIT OR Apache-2.0",
@@ -124,13 +124,13 @@
       "license": "MIT",
       "name": "rfd",
       "url": "https://github.com/PolyMeilex/rfd",
-      "version": "0.17.2"
+      "version": "0.18.0"
     },
     {
       "license": "MIT OR Apache-2.0",
       "name": "roxmltree",
       "url": "https://github.com/RazrFalcon/roxmltree",
-      "version": "0.21.2"
+      "version": "0.21.3"
     },
     {
       "license": "MIT OR Apache-2.0",
@@ -172,7 +172,7 @@
       "license": "MIT",
       "name": "tokio",
       "url": "https://github.com/tokio-rs/tokio",
-      "version": "1.54.1"
+      "version": "1.55.1"
     },
     {
       "license": "MIT",
@@ -190,13 +190,13 @@
       "license": "MIT OR Apache-2.0",
       "name": "toml_edit",
       "url": "https://github.com/toml-rs/toml",
-      "version": "0.25.21+spec-1.1.0"
+      "version": "0.25.22+spec-1.1.0"
     },
     {
       "license": "MIT OR Apache-2.0",
       "name": "tray-icon",
       "url": "https://github.com/tauri-apps/tray-icon",
-      "version": "0.27.0"
+      "version": "0.29.0"
     },
     {
       "license": "MIT OR Apache-2.0",
@@ -241,5 +241,5 @@
       "version": "0.13.2"
     }
   ],
-  "total": 430
+  "total": 432
 }
