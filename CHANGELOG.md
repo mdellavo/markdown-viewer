@@ -2,6 +2,10 @@
 
 Notable changes by date. Add an entry under the date when you make a notable change. Per-release notes are in RELEASE_NOTES.md.
 
+## 2026-12-28
+
+- Updated tray-icon to 0.29, rfd to 0.18, comrak to 1.5, tokio to 1.55 and other minor dependencies
+
 ## 2026-12-26
 
 - Updated serde_json to 1.0.157 to fix RUSTSEC-2026-0649, -0650 and -0659, and moved serde, sha2 and pin-project-lite off yanked versions
